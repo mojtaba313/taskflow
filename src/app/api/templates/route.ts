@@ -55,7 +55,7 @@ export async function POST(req: Request) {
             },
             include: {
                 checklistItems: true,
-                assignee: { select: { id: true, name: true, email: true, avatar: true } },
+                assignee: { select: { id: true, name: true, email: true, avatar: true, color: true } },
                 _count: { select: { comments: true, checklistItems: true, attachments: true } },
                 labels: { include: { label: true } },
                 attachments: true,

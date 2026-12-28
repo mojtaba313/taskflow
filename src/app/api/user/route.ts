@@ -15,6 +15,7 @@ export async function GET() {
             name: true,
             email: true,
             avatar: true,
+            color: true,
             createdAt: true,
             _count: {
                 select: {
@@ -39,17 +40,20 @@ export async function PUT(req: Request) {
     const body = await req.json();
     const { action } = body;
 
-    // Update profile (name)
+    // Update profile (name and/or color)
     if (action === "update-profile") {
-        const { name } = body;
+        const { name, color } = body;
         if (!name?.trim()) {
             return NextResponse.json({ error: "Name is required" }, { status: 400 });
         }
 
         const user = await prisma.user.update({
             where: { id: session.user.id },
-            data: { name: name.trim() },
-            select: { id: true, name: true, email: true, avatar: true },
+            data: {
+                name: name.trim(),
+                ...(color !== undefined && { color: color || null }),
+            },
+            select: { id: true, name: true, email: true, avatar: true, color: true },
         });
 
         return NextResponse.json(user);

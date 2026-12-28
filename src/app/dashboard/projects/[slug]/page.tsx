@@ -29,13 +29,14 @@ import { CommentSection } from "@/components/comments";
 import { Separator } from "@/components/ui/separator";
 import { TaskLabels, TaskAttachments, TaskDependencies } from "@/components/task-extras";
 import { TimeTracker } from "@/components/time-tracker";
+import { userColor } from "@/lib/user-color";
 
 // ---- Types ----
 interface Member {
     id: string;
     role: string;
     permissions?: string[];
-    user: { id: string; name: string; email: string; avatar: string | null };
+    user: { id: string; name: string; email: string; avatar: string | null; color: string | null };
 }
 
 const ADMIN_PERMISSION_OPTIONS = [
@@ -107,7 +108,9 @@ interface TaskType {
     isPinned: boolean;
     assignedTo: string | null;
     createdBy: string | null;
-    assignee: { id: string; name: string; email: string; avatar: string | null } | null;
+    categoryId: string | null;
+    category: { id: string; name: string; color: string } | null;
+    assignee: { id: string; name: string; email: string; avatar: string | null; color: string | null } | null;
     _count: { comments: number; checklistItems: number; attachments: number };
     checklistItems: ChecklistItemType[];
     labels: { label: LabelType }[];
@@ -125,8 +128,8 @@ interface ColumnType {
 
 interface SupervisionType {
     id: string;
-    admin: { id: string; name: string; email: string; avatar: string | null };
-    member: { id: string; name: string; email: string; avatar: string | null };
+    admin: { id: string; name: string; email: string; avatar: string | null; color: string | null };
+    member: { id: string; name: string; email: string; avatar: string | null; color: string | null };
 }
 
 interface ProjectType {
@@ -140,7 +143,7 @@ interface ProjectType {
     members: Member[];
     supervisions: SupervisionType[];
     owner: { id: string; name: string; email: string };
-    category: { id: string; name: string; color: string } | null;
+    category?: { id: string; name: string; color: string } | null;
     labels: LabelType[];
     startDate: string | null;
     dueDate: string | null;
@@ -311,6 +314,8 @@ export default function ProjectPage() {
     const [taskStatus, setTaskStatus] = useState("todo");
     const [taskDueDate, setTaskDueDate] = useState("");
     const [taskAssignee, setTaskAssignee] = useState("unassigned");
+    const [taskCategory, setTaskCategory] = useState("none");
+    const [categories, setCategories] = useState<{ id: string; name: string; color: string }[]>([]);
     const [saving, setSaving] = useState(false);
 
     // Checklist
@@ -330,6 +335,9 @@ export default function ProjectPage() {
                 setStarred(data.some((b: { project: { id: string } }) => b.project.id === project.id));
             }
         });
+        fetch("/api/categories").then(r => r.json()).then(data => {
+            if (Array.isArray(data)) setCategories(data.map((c: any) => ({ id: c.id, name: c.name, color: c.color })));
+        }).catch(() => {});
     }, [project?.id]);
 
     const toggleFavorite = async () => {
@@ -357,6 +365,7 @@ export default function ProjectPage() {
         setTaskStatus(defaultStatus);
         setTaskDueDate("");
         setTaskAssignee(myRole === "member" ? (session?.user?.id ?? "unassigned") : "unassigned");
+        setTaskCategory("none");
         setChecklistItems([]);
         setNewChecklistText("");
         setTaskDialogOpen(true);
@@ -371,6 +380,7 @@ export default function ProjectPage() {
         setTaskStatus(task.status);
         setTaskDueDate(task.dueDate ? task.dueDate.split("T")[0] : "");
         setTaskAssignee(task.assignedTo || "unassigned");
+        setTaskCategory(task.categoryId || "none");
         setChecklistItems(task.checklistItems || []);
         setNewChecklistText("");
         setTaskDialogOpen(true);
@@ -398,6 +408,7 @@ export default function ProjectPage() {
                     updatedFields.description = taskDesc;
                     updatedFields.priority = taskPriority;
                     updatedFields.dueDate = taskDueDate || null;
+                    updatedFields.categoryId = taskCategory === "none" ? null : taskCategory;
                 }
                 if (editingTask && canUpdateTaskStatusItem(editingTask)) {
                     updatedFields.status = taskStatus;
@@ -449,6 +460,7 @@ export default function ProjectPage() {
                         priority: taskPriority,
                         status: taskStatus,
                         dueDate: taskDueDate || null,
+                        categoryId: taskCategory === "none" ? null : taskCategory,
                         assignedTo: myRole === "member"
                             ? session?.user?.id ?? null
                             : (canAssignTask && taskAssignee !== "unassigned" ? taskAssignee : null),
@@ -965,6 +977,11 @@ export default function ProjectPage() {
                                                                             <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${priorityColors[task.priority]}`}>
                                                                                 {task.priority}
                                                                             </Badge>
+                                                                            {task.category && (
+                                                                                <Badge variant="outline" className="text-[10px] px-1.5 py-0" style={{ borderColor: task.category.color + "40", color: task.category.color }}>
+                                                                                    {task.category.name}
+                                                                                </Badge>
+                                                                            )}
                                                                             <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${statusColors[task.status] || ""}`}>
                                                                                 {task.status.replace("_", " ")}
                                                                             </Badge>
@@ -995,7 +1012,7 @@ export default function ProjectPage() {
                                                                     </div>
                                                                     {task.assignee && (
                                                                         <Avatar className="h-6 w-6 flex-shrink-0">
-                                                                            <AvatarFallback className="text-[10px] bg-primary/20 text-primary">
+                                                                            <AvatarFallback className="text-[10px]" style={{ backgroundColor: userColor(task.assignee) + "20", color: userColor(task.assignee) }}>
                                                                                 {task.assignee.name.split(" ").map(n => n[0]).join("")}
                                                                             </AvatarFallback>
                                                                         </Avatar>
@@ -1050,7 +1067,7 @@ export default function ProjectPage() {
                                             <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${priorityColors[task.priority]}`}>{task.priority}</Badge>
                                             {task.dueDate && <span className="text-[10px] text-muted-foreground hidden sm:inline">{new Date(task.dueDate).toLocaleDateString()}</span>}
                                             {task.assignee && (
-                                                <Avatar className="h-5 w-5"><AvatarFallback className="text-[8px] bg-primary/20 text-primary">{task.assignee.name.split(" ").map(n => n[0]).join("")}</AvatarFallback></Avatar>
+                                                <Avatar className="h-5 w-5"><AvatarFallback className="text-[8px]" style={{ backgroundColor: userColor(task.assignee) + "20", color: userColor(task.assignee) }}>{task.assignee.name.split(" ").map(n => n[0]).join("")}</AvatarFallback></Avatar>
                                             )}
                                         </div>
                                     </div>
@@ -1148,6 +1165,25 @@ export default function ProjectPage() {
                                         <SelectItem value="low">Low</SelectItem>
                                         <SelectItem value="medium">Medium</SelectItem>
                                         <SelectItem value="high">High</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Category</Label>
+                                <Select value={taskCategory} onValueChange={setTaskCategory} disabled={!canEditThisTask}>
+                                    <SelectTrigger className="bg-background/50">
+                                        <SelectValue placeholder="No category" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="none">No Category</SelectItem>
+                                        {categories.map((c) => (
+                                            <SelectItem key={c.id} value={c.id}>
+                                                <span className="flex items-center gap-2">
+                                                    <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: c.color }} />
+                                                    {c.name}
+                                                </span>
+                                            </SelectItem>
+                                        ))}
                                     </SelectContent>
                                 </Select>
                             </div>
@@ -1381,7 +1417,7 @@ export default function ProjectPage() {
                                     <div className="flex items-center justify-between gap-2">
                                         <div className="flex items-center gap-3 min-w-0">
                                             <Avatar className="h-8 w-8 flex-shrink-0">
-                                                <AvatarFallback className="bg-primary/20 text-primary text-xs">
+                                                <AvatarFallback className="text-xs" style={{ backgroundColor: userColor(member.user) + "20", color: userColor(member.user) }}>
                                                     {member.user.name.split(" ").map(n => n[0]).join("")}
                                                 </AvatarFallback>
                                             </Avatar>

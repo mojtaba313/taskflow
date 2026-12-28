@@ -18,7 +18,7 @@ interface FavoriteItem {
         status: string;
         owner: { id: string; name: string };
         _count: { columns: number; members: number };
-        category: { id: string; name: string; color: string } | null;
+        category?: { id: string; name: string; color: string } | null;
     };
 }
 

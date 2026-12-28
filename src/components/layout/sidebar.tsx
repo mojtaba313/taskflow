@@ -16,6 +16,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "./sidebar-context";
+import { userColor } from "@/lib/user-color";
 
 const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -99,7 +100,7 @@ function SidebarContent() {
                     <DropdownMenuTrigger asChild>
                         <button className="flex items-center gap-3 w-full px-3 py-2 rounded-lg hover:bg-sidebar-accent/50 transition-colors">
                             <Avatar className="h-8 w-8 flex-shrink-0">
-                                <AvatarFallback className="bg-primary/20 text-primary text-xs">
+                                <AvatarFallback className="text-xs" style={{ backgroundColor: userColor(session?.user as any) + "20", color: userColor(session?.user as any) }}>
                                     {initials}
                                 </AvatarFallback>
                             </Avatar>

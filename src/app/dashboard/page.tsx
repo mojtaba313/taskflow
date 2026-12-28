@@ -23,7 +23,7 @@ interface Project {
     dueDate: string | null;
     _count: { columns: number; members: number };
     members: { role: string }[];
-    category: { id: string; name: string; color: string } | null;
+    category?: { id: string; name: string; color: string } | null;
 }
 
 const statusConfig: Record<string, { label: string; icon: typeof Clock; color: string }> = {

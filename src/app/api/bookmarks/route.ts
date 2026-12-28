@@ -13,7 +13,6 @@ export async function GET() {
                 select: {
                     id: true, name: true, slug: true, status: true, description: true,
                     owner: { select: { id: true, name: true } },
-                    category: { select: { id: true, name: true, color: true } },
                     _count: { select: { columns: true, members: true } },
                 },
             },

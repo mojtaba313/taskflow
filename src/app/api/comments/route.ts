@@ -25,7 +25,7 @@ export async function GET(req: Request) {
     const comments = await prisma.taskComment.findMany({
         where: { taskId },
         include: {
-            user: { select: { id: true, name: true, email: true, avatar: true } },
+            user: { select: { id: true, name: true, email: true, avatar: true, color: true } },
         },
         orderBy: { createdAt: "asc" },
     });
@@ -67,7 +67,7 @@ export async function POST(req: Request) {
                 mentions: mentionedIds.length > 0 ? JSON.stringify(mentionedIds) : null,
             },
             include: {
-                user: { select: { id: true, name: true, email: true, avatar: true } },
+                user: { select: { id: true, name: true, email: true, avatar: true, color: true } },
             },
         });
 

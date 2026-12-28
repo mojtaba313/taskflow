@@ -13,10 +13,11 @@ import { Loader2, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 import { cn } from "@/lib/utils";
+import { userColor } from "@/lib/user-color";
 
 interface Member {
     id: string;
-    user: { id: string; name: string; email: string; avatar: string | null };
+    user: { id: string; name: string; email: string; avatar: string | null; color: string | null };
 }
 
 interface Comment {
@@ -24,7 +25,7 @@ interface Comment {
     content: string;
     mentions: string | null;
     createdAt: string;
-    user: { id: string; name: string; email: string; avatar: string | null };
+    user: { id: string; name: string; email: string; avatar: string | null; color: string | null };
 }
 
 // ---- Mention Suggestion List Component ----
@@ -84,7 +85,7 @@ const MentionList = forwardRef<SuggestionListRef, SuggestionListProps>(
                         onClick={() => command({ id: item.id, label: item.name })}
                     >
                         <Avatar className="h-5 w-5">
-                            <AvatarFallback className="text-[9px] bg-primary/20 text-primary">
+                            <AvatarFallback className="text-[9px]" style={{ backgroundColor: userColor(item as any) + "20", color: userColor(item as any) }}>
                                 {item.name.split(" ").map(n => n[0]).join("")}
                             </AvatarFallback>
                         </Avatar>
@@ -285,7 +286,7 @@ export function CommentSection({ taskId, members }: CommentSectionProps) {
                     {comments.map((comment) => (
                         <div key={comment.id} className="flex gap-2.5 group">
                             <Avatar className="h-7 w-7 flex-shrink-0 mt-0.5">
-                                <AvatarFallback className="text-[10px] bg-primary/20 text-primary">
+                                <AvatarFallback className="text-[10px]" style={{ backgroundColor: userColor(comment.user) + "20", color: userColor(comment.user) }}>
                                     {comment.user.name.split(" ").map(n => n[0]).join("")}
                                 </AvatarFallback>
                             </Avatar>

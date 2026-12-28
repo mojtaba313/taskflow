@@ -18,7 +18,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
             ],
         },
         include: {
-            category: { select: { id: true, name: true, color: true } },
             labels: { orderBy: { name: "asc" } },
             columns: {
                 orderBy: { position: "asc" },
@@ -26,7 +25,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
                     tasks: {
                         orderBy: { position: "asc" },
                         include: {
-                            assignee: { select: { id: true, name: true, email: true, avatar: true } },
+                            assignee: { select: { id: true, name: true, email: true, avatar: true, color: true } },
+                            category: { select: { id: true, name: true, color: true } },
                             _count: { select: { comments: true, checklistItems: true, attachments: true } },
                             checklistItems: { orderBy: { position: "asc" } },
                             labels: { include: { label: true } },
@@ -39,13 +39,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
             },
             members: {
                 include: {
-                    user: { select: { id: true, name: true, email: true, avatar: true } },
+                    user: { select: { id: true, name: true, email: true, avatar: true, color: true } },
                 },
             },
             supervisions: {
                 include: {
-                    admin: { select: { id: true, name: true, email: true, avatar: true } },
-                    member: { select: { id: true, name: true, email: true, avatar: true } },
+                    admin: { select: { id: true, name: true, email: true, avatar: true, color: true } },
+                    member: { select: { id: true, name: true, email: true, avatar: true, color: true } },
                 },
             },
             owner: { select: { id: true, name: true, email: true } },
@@ -76,7 +76,6 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     if (body.name !== undefined) updateData.name = body.name.trim();
     if (body.description !== undefined) updateData.description = body.description || null;
     if (body.status !== undefined) updateData.status = body.status;
-    if (body.categoryId !== undefined) updateData.categoryId = body.categoryId || null;
     if (body.startDate !== undefined) updateData.startDate = body.startDate ? new Date(body.startDate) : null;
     if (body.dueDate !== undefined) updateData.dueDate = body.dueDate ? new Date(body.dueDate) : null;
 

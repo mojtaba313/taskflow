@@ -22,7 +22,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         prisma.projectMember.findMany({
             where: { projectId: project.id },
             include: {
-                user: { select: { id: true, name: true, email: true, avatar: true } },
+                user: { select: { id: true, name: true, email: true, avatar: true, color: true } },
             },
             orderBy: { createdAt: "asc" },
         }),
@@ -34,8 +34,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         prisma.memberSupervision.findMany({
             where: { projectId: project.id },
             include: {
-                admin: { select: { id: true, name: true, email: true, avatar: true } },
-                member: { select: { id: true, name: true, email: true, avatar: true } },
+                admin: { select: { id: true, name: true, email: true, avatar: true, color: true } },
+                member: { select: { id: true, name: true, email: true, avatar: true, color: true } },
             },
         }),
     ]);
@@ -92,7 +92,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
                 ...(targetRole === "admin" && { permissions: adminPermissions }),
             },
             include: {
-                user: { select: { id: true, name: true, email: true, avatar: true } },
+                user: { select: { id: true, name: true, email: true, avatar: true, color: true } },
             },
         });
 

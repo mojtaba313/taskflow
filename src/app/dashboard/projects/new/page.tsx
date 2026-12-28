@@ -31,19 +31,10 @@ export default function NewProjectPage() {
     const [name, setName] = useState("");
     const [description, setDescription] = useState("");
     const [status, setStatus] = useState("planning");
-    const [categoryId, setCategoryId] = useState("none");
     const [startDate, setStartDate] = useState("");
     const [dueDate, setDueDate] = useState("");
-    const [categories, setCategories] = useState<Category[]>([]);
     const [creating, setCreating] = useState(false);
     const router = useRouter();
-
-    useEffect(() => {
-        fetch("/api/categories")
-            .then((r) => r.json())
-            .then((data) => setCategories(Array.isArray(data) ? data : []))
-            .catch(() => { });
-    }, []);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -58,7 +49,6 @@ export default function NewProjectPage() {
                     name,
                     description,
                     status,
-                    categoryId: categoryId === "none" ? null : categoryId,
                     startDate: startDate || null,
                     dueDate: dueDate || null,
                 }),
@@ -128,36 +118,6 @@ export default function NewProjectPage() {
                                         ))}
                                     </SelectContent>
                                 </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <Label>Category</Label>
-                                <Select value={categoryId} onValueChange={setCategoryId}>
-                                    <SelectTrigger className="bg-background/50">
-                                        <SelectValue placeholder="Select category" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="none">No Category</SelectItem>
-                                        {categories.map((c) => (
-                                            <SelectItem key={c.id} value={c.id}>
-                                                <span className="flex items-center gap-2">
-                                                    <span
-                                                        className="w-2 h-2 rounded-full inline-block"
-                                                        style={{ backgroundColor: c.color }}
-                                                    />
-                                                    {c.name}
-                                                </span>
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                {categories.length === 0 && (
-                                    <p className="text-xs text-muted-foreground">
-                                        No categories yet.{" "}
-                                        <Link href="/dashboard/settings" className="text-primary hover:underline">
-                                            Add in Settings
-                                        </Link>
-                                    </p>
-                                )}
                             </div>
                         </div>
 

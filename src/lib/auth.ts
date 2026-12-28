@@ -34,15 +34,21 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
                     email: user.email,
                     image: user.avatar,
                     role: user.role,
+                    color: user.color,
                 };
             },
         }),
     ],
     callbacks: {
-        async jwt({ token, user }) {
+        async jwt({ token, user, trigger, session }) {
             if (user) {
                 token.id = user.id as string;
                 token.role = (user as { role: string }).role;
+                token.color = (user as { color?: string | null }).color;
+            }
+            if (trigger === "update" && session) {
+                if (session.name) token.name = session.name as string;
+                if (session.color !== undefined) token.color = session.color as string | null;
             }
             return token;
         },
@@ -50,6 +56,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             if (session.user) {
                 session.user.id = token.id as string;
                 session.user.role = token.role as string;
+                session.user.color = token.color as string | null;
             }
             return session;
         },

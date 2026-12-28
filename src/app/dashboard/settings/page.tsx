@@ -27,7 +27,7 @@ interface Category {
     name: string;
     color: string;
     isDefault: boolean;
-    _count: { projects: number };
+    _count: { tasks: number };
 }
 
 interface UserProfile {
@@ -35,6 +35,7 @@ interface UserProfile {
     name: string;
     email: string;
     avatar: string | null;
+    color: string | null;
     createdAt: string;
     _count: { projects: number; assignedTasks: number; taskComments: number };
 }
@@ -53,6 +54,7 @@ export default function SettingsPage() {
     // Profile
     const [profile, setProfile] = useState<UserProfile | null>(null);
     const [profileName, setProfileName] = useState("");
+    const [profileColor, setProfileColor] = useState("");
     const [savingProfile, setSavingProfile] = useState(false);
 
     // Password
@@ -95,6 +97,7 @@ export default function SettingsPage() {
                 if (data && !data.error) {
                     setProfile(data);
                     setProfileName(data.name);
+                    setProfileColor(data.color || "");
                 }
             })
             .catch(() => {});
@@ -141,12 +144,13 @@ export default function SettingsPage() {
             const res = await fetch("/api/user", {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ action: "update-profile", name: profileName.trim() }),
+                body: JSON.stringify({ action: "update-profile", name: profileName.trim(), color: profileColor || null }),
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data.error);
             toast.success("Profile updated");
-            setProfile(prev => prev ? { ...prev, name: data.name } : prev);
+            setProfile(prev => prev ? { ...prev, name: data.name, color: data.color } : prev);
+            await updateSession({ name: data.name, color: data.color });
             await updateSession({ name: data.name });
         } catch (err) {
             toast.error(err instanceof Error ? err.message : "Failed to update profile");
@@ -368,7 +372,7 @@ export default function SettingsPage() {
                                 {/* Avatar & Info */}
                                 <div className="flex items-center gap-4">
                                     <Avatar className="h-20 w-20">
-                                        <AvatarFallback className="bg-primary/20 text-primary text-2xl font-semibold">
+                                        <AvatarFallback className="text-2xl font-semibold" style={{ backgroundColor: (profileColor || "#6366f1") + "20", color: profileColor || "#6366f1" }}>
                                             {initials}
                                         </AvatarFallback>
                                     </Avatar>
@@ -399,11 +403,35 @@ export default function SettingsPage() {
                                         />
                                         <Button
                                             onClick={handleUpdateProfile}
-                                            disabled={savingProfile || !profileName.trim() || profileName.trim() === profile?.name}
+                                            disabled={savingProfile || !profileName.trim() || (profileName.trim() === profile?.name && (profileColor || null) === (profile?.color || null))}
                                         >
                                             {savingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4 mr-1" />}
                                             Save
                                         </Button>
+                                    </div>
+                                </div>
+
+                                {/* Profile Color */}
+                                <div className="space-y-2">
+                                    <Label>Profile Color</Label>
+                                    <div className="flex items-center gap-3">
+                                        <input
+                                            type="color"
+                                            value={profileColor || "#6366f1"}
+                                            onChange={(e) => setProfileColor(e.target.value)}
+                                            className="w-10 h-10 rounded border border-border cursor-pointer bg-transparent"
+                                        />
+                                        <div className="flex gap-1.5 flex-wrap">
+                                            {PRESET_COLORS.map((c) => (
+                                                <button
+                                                    key={c}
+                                                    type="button"
+                                                    onClick={() => setProfileColor(c)}
+                                                    className={`w-6 h-6 rounded-full transition-transform hover:scale-125 ${profileColor === c ? "ring-2 ring-white ring-offset-2 ring-offset-background" : ""}`}
+                                                    style={{ backgroundColor: c }}
+                                                />
+                                            ))}
+                                        </div>
                                     </div>
                                 </div>
 
@@ -632,7 +660,7 @@ export default function SettingsPage() {
                                                                 <Badge variant="secondary" className="text-[10px] px-1.5 py-0">default</Badge>
                                                             )}
                                                             <span className="text-xs text-muted-foreground">
-                                                                {cat._count.projects} project{cat._count.projects !== 1 ? "s" : ""}
+                                                                {cat._count.tasks} task{cat._count.tasks !== 1 ? "s" : ""}
                                                             </span>
                                                         </div>
                                                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">

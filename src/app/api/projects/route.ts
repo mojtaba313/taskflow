@@ -17,7 +17,6 @@ export async function GET() {
         include: {
             _count: { select: { columns: true, members: true } },
             members: { where: { userId: session.user.id }, select: { role: true } },
-            category: { select: { id: true, name: true, color: true } },
         },
         orderBy: { createdAt: "desc" },
     });
@@ -51,7 +50,6 @@ export async function POST(req: Request) {
                 slug,
                 ownerId: session.user.id,
                 status: status || "planning",
-                categoryId: categoryId && categoryId !== "none" ? categoryId : null,
                 startDate: startDate ? new Date(startDate) : null,
                 dueDate: dueDate ? new Date(dueDate) : null,
                 columns: {

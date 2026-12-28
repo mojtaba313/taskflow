@@ -3,13 +3,14 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 const DEFAULT_CATEGORIES = [
-    { name: "Web Development", color: "#6366f1" },
-    { name: "App Development", color: "#8b5cf6" },
     { name: "UI/UX Design", color: "#ec4899" },
-    { name: "Marketing", color: "#f59e0b" },
-    { name: "DevOps", color: "#10b981" },
-    { name: "Research", color: "#06b6d4" },
-    { name: "Other", color: "#64748b" },
+    { name: "Frontend", color: "#6366f1" },
+    { name: "Backend", color: "#8b5cf6" },
+    { name: "Mobile App", color: "#f59e0b" },
+    { name: "Deployment", color: "#10b981" },
+    { name: "Testing", color: "#06b6d4" },
+    { name: "Documentation", color: "#64748b" },
+    { name: "Other", color: "#84cc16" },
 ];
 
 export async function GET() {
@@ -19,7 +20,7 @@ export async function GET() {
     let categories = await prisma.category.findMany({
         where: { userId: session.user.id },
         orderBy: { createdAt: "asc" },
-        include: { _count: { select: { projects: true } } },
+        include: { _count: { select: { tasks: true } } },
     });
 
     // Auto-initialize default categories for new users
@@ -35,7 +36,7 @@ export async function GET() {
         categories = await prisma.category.findMany({
             where: { userId: session.user.id },
             orderBy: { createdAt: "asc" },
-            include: { _count: { select: { projects: true } } },
+            include: { _count: { select: { tasks: true } } },
         });
     }
 
@@ -72,7 +73,7 @@ export async function POST(req: Request) {
         const categories = await prisma.category.findMany({
             where: { userId: session.user.id },
             orderBy: { createdAt: "asc" },
-            include: { _count: { select: { projects: true } } },
+            include: { _count: { select: { tasks: true } } },
         });
 
         return NextResponse.json(categories, { status: 201 });
@@ -89,7 +90,7 @@ export async function POST(req: Request) {
                 color: color || "#6366f1",
                 userId: session.user.id,
             },
-            include: { _count: { select: { projects: true } } },
+            include: { _count: { select: { tasks: true } } },
         });
 
         return NextResponse.json(category, { status: 201 });
@@ -112,7 +113,7 @@ export async function PUT(req: Request) {
             ...(name?.trim() && { name: name.trim() }),
             ...(color && { color }),
         },
-        include: { _count: { select: { projects: true } } },
+        include: { _count: { select: { tasks: true } } },
     });
 
     return NextResponse.json(category);

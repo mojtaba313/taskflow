@@ -14,6 +14,7 @@ model User {
   email            String    @unique
   password         String
   avatar           String?
+  color            String?
   emailVerified    Boolean   @default(false)
   resetToken       String?
   resetTokenExpiry DateTime?
@@ -48,7 +49,7 @@ model Category {
   createdAt DateTime @default(now())
 
   user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  projects Project[]
+  tasks    Task[]
 
   @@unique([name, userId])
 }
@@ -60,14 +61,12 @@ model Project {
   slug        String    @unique
   ownerId     String
   status      String    @default("planning")
-  categoryId  String?
   startDate   DateTime?
   dueDate     DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   owner          User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  category       Category?       @relation(fields: [categoryId], references: [id])
   columns        Column[]
   members        ProjectMember[]
   bookmarks      Bookmark[]
@@ -78,7 +77,6 @@ model Project {
   supervisions   MemberSupervision[]
 
   @@index([ownerId])
-  @@index([categoryId])
 }
 
 model ProjectMember {
@@ -133,6 +131,7 @@ model Task {
   id          String    @id @default(cuid())
   title       String
   description String?
+  categoryId  String?
   columnId    String
   position    Int
   priority    String    @default("medium")
@@ -146,6 +145,7 @@ model Task {
   updatedAt   DateTime  @updatedAt
 
   column         Column          @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  category       Category?       @relation(fields: [categoryId], references: [id])
   assignee       User?           @relation("TaskAssignee", fields: [assignedTo], references: [id], onDelete: SetNull)
   creator        User?           @relation("TaskCreator", fields: [createdBy], references: [id], onDelete: SetNull)
   comments       TaskComment[]

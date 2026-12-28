@@ -40,9 +40,12 @@ export async function POST(req: Request) {
 
         const hashedPassword = await bcrypt.hash(password, 12);
 
+        const PALETTE = ["#6366f1", "#8b5cf6", "#ec4899", "#f43f5e", "#f59e0b", "#10b981", "#06b6d4", "#3b82f6", "#84cc16", "#f97316"];
+        const color = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+
         // Create user with verified email
         const user = await prisma.user.create({
-            data: { name, email: trimmedEmail, password: hashedPassword, emailVerified: true },
+            data: { name, email: trimmedEmail, password: hashedPassword, emailVerified: true, color },
         });
 
         // Clean up verification code

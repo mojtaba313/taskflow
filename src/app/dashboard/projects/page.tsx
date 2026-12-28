@@ -37,7 +37,6 @@ interface Project {
     description: string | null;
     slug: string;
     status: string;
-    categoryId: string | null;
     startDate: string | null;
     dueDate: string | null;
     createdAt: string;
@@ -66,7 +65,6 @@ export default function ProjectsPage() {
     const [editName, setEditName] = useState("");
     const [editDesc, setEditDesc] = useState("");
     const [editStatus, setEditStatus] = useState("planning");
-    const [editCategoryId, setEditCategoryId] = useState("none");
     const [editStartDate, setEditStartDate] = useState("");
     const [editDueDate, setEditDueDate] = useState("");
     const [saving, setSaving] = useState(false);
@@ -80,7 +78,6 @@ export default function ProjectsPage() {
         setEditName(project.name);
         setEditDesc(project.description || "");
         setEditStatus(project.status || "planning");
-        setEditCategoryId(project.categoryId || "none");
         setEditStartDate(project.startDate ? project.startDate.split("T")[0] : "");
         setEditDueDate(project.dueDate ? project.dueDate.split("T")[0] : "");
     };
@@ -96,7 +93,6 @@ export default function ProjectsPage() {
                     name: editName.trim(),
                     description: editDesc,
                     status: editStatus,
-                    categoryId: editCategoryId === "none" ? null : editCategoryId,
                     startDate: editStartDate || null,
                     dueDate: editDueDate || null,
                 }),
@@ -248,23 +244,6 @@ export default function ProjectsPage() {
                                                 <span className="flex items-center gap-2">
                                                     <span className="w-2 h-2 rounded-full" style={{ backgroundColor: s.color }} />
                                                     {s.label}
-                                                </span>
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <Label>Category</Label>
-                                <Select value={editCategoryId} onValueChange={setEditCategoryId}>
-                                    <SelectTrigger><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="none">No Category</SelectItem>
-                                        {(categories ?? []).map((c: Category) => (
-                                            <SelectItem key={c.id} value={c.id}>
-                                                <span className="flex items-center gap-2">
-                                                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.color }} />
-                                                    {c.name}
                                                 </span>
                                             </SelectItem>
                                         ))}
