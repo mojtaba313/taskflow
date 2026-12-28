@@ -27,6 +27,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
                         include: {
                             assignee: { select: { id: true, name: true, email: true, avatar: true, color: true } },
                             category: { select: { id: true, name: true, color: true } },
+                            sprint: { select: { id: true, name: true, startDate: true, endDate: true } },
                             _count: { select: { comments: true, checklistItems: true, attachments: true } },
                             checklistItems: { orderBy: { position: "asc" } },
                             labels: { include: { label: true } },
@@ -49,6 +50,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
                 },
             },
             owner: { select: { id: true, name: true, email: true } },
+            sprints: { orderBy: { startDate: "asc" } },
         },
     });
 

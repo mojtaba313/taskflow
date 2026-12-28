@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { JalaliDatePicker } from "@/components/ui/jalali-date-picker";
 import { Label } from "@/components/ui/label";
 import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue
@@ -125,19 +126,17 @@ export default function NewProjectPage() {
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <Label>Start Date</Label>
-                                <Input
-                                    type="date"
+                                <JalaliDatePicker
                                     value={startDate}
-                                    onChange={(e) => setStartDate(e.target.value)}
+                                    onChange={setStartDate}
                                     className="bg-background/50"
                                 />
                             </div>
                             <div className="space-y-2">
                                 <Label>Due Date</Label>
-                                <Input
-                                    type="date"
+                                <JalaliDatePicker
                                     value={dueDate}
-                                    onChange={(e) => setDueDate(e.target.value)}
+                                    onChange={setDueDate}
                                     className="bg-background/50"
                                 />
                             </div>

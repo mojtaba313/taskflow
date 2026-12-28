@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import useSWR from "swr";
 import { fetcher } from "@/lib/fetcher";
@@ -9,6 +9,7 @@ import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
     Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter
@@ -18,7 +19,7 @@ import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue
 } from "@/components/ui/select";
 import {
-    Plus, Trash2, MessageSquare, Calendar, ArrowLeft,
+    Plus, Trash2, MessageSquare, Calendar, ArrowLeft, Pencil, Info,
     Users, Loader2, GripVertical, Star,
     CheckSquare, Square, X, Pin, Columns3, List, Table2, Mail, Clock
 } from "lucide-react";
@@ -30,6 +31,7 @@ import { Separator } from "@/components/ui/separator";
 import { TaskLabels, TaskAttachments, TaskDependencies } from "@/components/task-extras";
 import { TimeTracker } from "@/components/time-tracker";
 import { userColor } from "@/lib/user-color";
+import { JalaliDatePicker } from "@/components/ui/jalali-date-picker";
 
 // ---- Types ----
 interface Member {
@@ -110,6 +112,8 @@ interface TaskType {
     createdBy: string | null;
     categoryId: string | null;
     category: { id: string; name: string; color: string } | null;
+    sprintId: string | null;
+    sprint: { id: string; name: string; startDate: string; endDate: string } | null;
     assignee: { id: string; name: string; email: string; avatar: string | null; color: string | null } | null;
     _count: { comments: number; checklistItems: number; attachments: number };
     checklistItems: ChecklistItemType[];
@@ -145,6 +149,7 @@ interface ProjectType {
     owner: { id: string; name: string; email: string };
     category?: { id: string; name: string; color: string } | null;
     labels: LabelType[];
+    sprints: { id: string; name: string; goal: string | null; description: string | null; startDate: string; endDate: string; _count?: { tasks: number } }[];
     startDate: string | null;
     dueDate: string | null;
 }
@@ -187,6 +192,7 @@ const statusColors: Record<string, string> = {
 export default function ProjectPage() {
     const params = useParams();
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { data: session } = useSession();
 
     // SWR for project data
@@ -216,6 +222,7 @@ export default function ProjectPage() {
     const canAssignTask = can("assignTask");
     const canUpdateStatus = can("updateTaskStatus") || canEditTask;
     const canManageMembers = can("manageMembers");
+    const canEditProject = can("editProject");
     // Only the owner assigns members to admins and grants permissions.
     const canManageSupervisors = isOwner;
     const adminCandidates = (project?.members ?? []).filter(m => m.role === "owner" || m.role === "admin");
@@ -305,6 +312,8 @@ export default function ProjectPage() {
     const [selectedColumnId, setSelectedColumnId] = useState("");
     const [starred, setStarred] = useState(false);
     const [boardView, setBoardView] = useState<"kanban" | "list" | "table">("kanban");
+    const sprintFilter = searchParams.get("sprint");
+    const isFiltered = sprintFilter !== null;
     const [descExpanded, setDescExpanded] = useState(false);
 
     // Task form
@@ -315,6 +324,16 @@ export default function ProjectPage() {
     const [taskDueDate, setTaskDueDate] = useState("");
     const [taskAssignee, setTaskAssignee] = useState("unassigned");
     const [taskCategory, setTaskCategory] = useState("none");
+    const [taskSprint, setTaskSprint] = useState("none");
+    const [sprintDialogOpen, setSprintDialogOpen] = useState(false);
+    const [sprintInfoOpen, setSprintInfoOpen] = useState(false);
+    const [editingSprintId, setEditingSprintId] = useState<string | null>(null);
+    const [sprintName, setSprintName] = useState("");
+    const [sprintGoal, setSprintGoal] = useState("");
+    const [sprintDescription, setSprintDescription] = useState("");
+    const [sprintStart, setSprintStart] = useState("");
+    const [sprintEnd, setSprintEnd] = useState("");
+    const [savingSprint, setSavingSprint] = useState(false);
     const [categories, setCategories] = useState<{ id: string; name: string; color: string }[]>([]);
     const [saving, setSaving] = useState(false);
 
@@ -366,6 +385,7 @@ export default function ProjectPage() {
         setTaskDueDate("");
         setTaskAssignee(myRole === "member" ? (session?.user?.id ?? "unassigned") : "unassigned");
         setTaskCategory("none");
+        setTaskSprint(sprintFilter && sprintFilter !== "all" ? sprintFilter : "none");
         setChecklistItems([]);
         setNewChecklistText("");
         setTaskDialogOpen(true);
@@ -381,6 +401,7 @@ export default function ProjectPage() {
         setTaskDueDate(task.dueDate ? task.dueDate.split("T")[0] : "");
         setTaskAssignee(task.assignedTo || "unassigned");
         setTaskCategory(task.categoryId || "none");
+        setTaskSprint(task.sprintId || "none");
         setChecklistItems(task.checklistItems || []);
         setNewChecklistText("");
         setTaskDialogOpen(true);
@@ -390,6 +411,60 @@ export default function ProjectPage() {
     // Changing assignment is a type of edit, so it also requires the
     // ability to edit this task's details (ownership rules).
     const canAssignThisTask = myRole !== "member" && canAssignTask && (editingTask ? canEditTaskItem(editingTask) : true);
+
+    const resetSprintForm = () => {
+        setEditingSprintId(null);
+        setSprintName("");
+        setSprintGoal("");
+        setSprintDescription("");
+        setSprintStart("");
+        setSprintEnd("");
+    };
+
+    const startEditSprint = (sprint: { id: string; name: string; goal: string | null; description: string | null; startDate: string; endDate: string }) => {
+        setEditingSprintId(sprint.id);
+        setSprintName(sprint.name);
+        setSprintGoal(sprint.goal || "");
+        setSprintDescription(sprint.description || "");
+        setSprintStart(sprint.startDate.split("T")[0]);
+        setSprintEnd(sprint.endDate.split("T")[0]);
+    };
+
+    const handleSaveSprint = async () => {
+        if (!project || !sprintName.trim() || !sprintStart || !sprintEnd) return;
+        setSavingSprint(true);
+        try {
+            const url = editingSprintId ? "/api/sprints" : "/api/sprints";
+            const method = editingSprintId ? "PUT" : "POST";
+            const body = editingSprintId
+                ? { id: editingSprintId, name: sprintName.trim(), goal: sprintGoal.trim(), description: sprintDescription.trim(), startDate: sprintStart, endDate: sprintEnd }
+                : { projectId: project.id, name: sprintName.trim(), goal: sprintGoal.trim(), description: sprintDescription.trim(), startDate: sprintStart, endDate: sprintEnd };
+            const res = await fetch(url, {
+                method,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body),
+            });
+            if (!res.ok) throw new Error();
+            toast.success(editingSprintId ? "Sprint updated" : "Sprint created");
+            resetSprintForm();
+            mutate();
+        } catch {
+            toast.error(editingSprintId ? "Failed to update sprint" : "Failed to create sprint");
+        } finally {
+            setSavingSprint(false);
+        }
+    };
+
+    const handleDeleteSprint = async (sprintId: string) => {
+        try {
+            const res = await fetch(`/api/sprints?id=${sprintId}`, { method: "DELETE" });
+            if (!res.ok) throw new Error();
+            toast.success("Sprint deleted");
+            mutate();
+        } catch {
+            toast.error("Failed to delete sprint");
+        }
+    };
 
     const handleSaveTask = async () => {
         if (!taskTitle.trim()) return;
@@ -409,6 +484,7 @@ export default function ProjectPage() {
                     updatedFields.priority = taskPriority;
                     updatedFields.dueDate = taskDueDate || null;
                     updatedFields.categoryId = taskCategory === "none" ? null : taskCategory;
+                    updatedFields.sprintId = taskSprint === "none" ? null : taskSprint;
                 }
                 if (editingTask && canUpdateTaskStatusItem(editingTask)) {
                     updatedFields.status = taskStatus;
@@ -461,6 +537,7 @@ export default function ProjectPage() {
                         status: taskStatus,
                         dueDate: taskDueDate || null,
                         categoryId: taskCategory === "none" ? null : taskCategory,
+                        sprintId: taskSprint === "none" ? null : taskSprint,
                         assignedTo: myRole === "member"
                             ? session?.user?.id ?? null
                             : (canAssignTask && taskAssignee !== "unassigned" ? taskAssignee : null),
@@ -735,6 +812,7 @@ export default function ProjectPage() {
 
     // ---- Drag and Drop ----
     const onDragEnd = async (result: DropResult) => {
+        if (isFiltered) return;
         if (!result.destination || !project) return;
         if (!canUpdateStatus) return;
 
@@ -844,6 +922,19 @@ export default function ProjectPage() {
         sortedColumns.flatMap(col => col.tasks.map(task => ({ ...task, columnName: col.name }))),
     [sortedColumns]);
 
+    // Filter tasks by selected sprint when in a filtered board view
+    const displayColumns = useMemo(() => {
+        if (!isFiltered || sprintFilter === "all") return sortedColumns;
+        return sortedColumns.map(col => ({
+            ...col,
+            tasks: col.tasks.filter(t => t.sprintId === sprintFilter),
+        }));
+    }, [sortedColumns, isFiltered, sprintFilter]);
+
+    const displayTasks = useMemo(() =>
+        displayColumns.flatMap(col => col.tasks.map(task => ({ ...task, columnName: col.name }))),
+    [displayColumns]);
+
     // ---- Loading ----
     if (isLoading) {
         return (
@@ -893,7 +984,23 @@ export default function ProjectPage() {
                     </div>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
+                    {isFiltered && (
+                        <div className="flex items-center gap-2 mr-2">
+                            <Link href={`/dashboard/projects/${params.slug}`} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+                                <ArrowLeft className="h-4 w-4" /> Back
+                            </Link>
+                            <span className="text-sm font-medium">
+                                {sprintFilter === "all" ? "All tasks" : (project?.sprints?.find(s => s.id === sprintFilter)?.name || "Sprint")}
+                            </span>
+                            {isFiltered && sprintFilter !== "all" && (
+                                <Button variant="outline" size="sm" onClick={() => setSprintInfoOpen(true)} title="Sprint details">
+                                    <Info className="h-4 w-4 mr-1" /> Read
+                                </Button>
+                            )}
+                        </div>
+                    )}
                     {/* Board View Toggle */}
+                    {isFiltered && (
                     <div className="flex items-center border border-border/50 rounded-lg overflow-hidden">
                         <Button variant={boardView === "kanban" ? "default" : "ghost"} size="sm" className="rounded-none h-8 px-2.5" onClick={() => setBoardView("kanban")} title="Kanban">
                             <Columns3 className="h-4 w-4" />
@@ -905,12 +1012,18 @@ export default function ProjectPage() {
                             <Table2 className="h-4 w-4" />
                         </Button>
                     </div>
+                    )}
                     <Button variant="ghost" size="icon" onClick={toggleFavorite} title={starred ? "Remove from favorites" : "Add to favorites"}>
                         <Star className={`h-4 w-4 ${starred ? "fill-yellow-400 text-yellow-400" : ""}`} />
                     </Button>
                     {canCreateTask && (
                         <Button size="sm" onClick={() => openNewTask(project.columns[0]?.id || "")}>
                             <Plus className="h-4 w-4 mr-1" /> <span className="hidden sm:inline">Add Task</span>
+                        </Button>
+                    )}
+                    {canEditProject && (
+                        <Button variant="outline" size="sm" onClick={() => setSprintDialogOpen(true)}>
+                            <Calendar className="h-4 w-4 sm:mr-1" /> <span className="hidden sm:inline">Sprints</span>
                         </Button>
                     )}
                     <Button variant="outline" size="sm" onClick={() => setMemberDialogOpen(true)}>
@@ -920,10 +1033,10 @@ export default function ProjectPage() {
             </div>
 
             {/* Kanban Board */}
-            {boardView === "kanban" && (
+            {isFiltered && boardView === "kanban" && (
                 <DragDropContext onDragEnd={onDragEnd}>
                     <div className="flex gap-4 overflow-x-auto pb-4 snap-x snap-mandatory md:snap-none" style={{ minHeight: "calc(100vh - 200px)" }}>
-                        {sortedColumns.map((column) => (
+                        {displayColumns.map((column) => (
                             <div key={column.id} className="flex-shrink-0 w-[280px] sm:w-[320px] snap-start">
                                 <div className="bg-card/30 rounded-xl border border-border/50 h-full flex flex-col">
                                     <div className="p-3 flex items-center justify-between border-b border-border/30">
@@ -940,7 +1053,7 @@ export default function ProjectPage() {
                                         )}
                                     </div>
 
-                                    <Droppable droppableId={column.id}>
+                                    <Droppable droppableId={column.id} isDropDisabled={isFiltered}>
                                         {(provided, snapshot) => (
                                             <div
                                                 ref={provided.innerRef}
@@ -948,7 +1061,7 @@ export default function ProjectPage() {
                                                 className={`flex-1 p-2 space-y-2 overflow-y-auto transition-colors ${snapshot.isDraggingOver ? "bg-primary/5" : ""}`}
                                             >
                                                 {column.tasks.map((task, index) => (
-                                                    <Draggable key={task.id} draggableId={task.id} index={index} isDragDisabled={!canUpdateTaskStatusItem(task)}>
+                                                    <Draggable key={task.id} draggableId={task.id} index={index} isDragDisabled={isFiltered || !canUpdateTaskStatusItem(task)}>
                                                         {(provided, snapshot) => (
                                                             <div
                                                                 ref={provided.innerRef}
@@ -988,7 +1101,7 @@ export default function ProjectPage() {
                                                                             {task.dueDate && (
                                                                                 <span className="text-[10px] text-muted-foreground flex items-center gap-0.5">
                                                                                     <Calendar className="h-2.5 w-2.5" />
-                                                                                    {new Date(task.dueDate).toLocaleDateString()}
+                                                                                    {new Date(task.dueDate).toLocaleDateString("fa-IR")}
                                                                                 </span>
                                                                             )}
                                                                             {task._count.comments > 0 && (
@@ -1034,9 +1147,9 @@ export default function ProjectPage() {
             )}
 
             {/* List View */}
-            {boardView === "list" && (
+            {isFiltered && boardView === "list" && (
                 <div className="space-y-3" style={{ minHeight: "calc(100vh - 200px)" }}>
-                    {sortedColumns.map((column) => (
+                    {displayColumns.map((column) => (
                         <div key={column.id} className="bg-card/30 rounded-xl border border-border/50 overflow-hidden">
                             <div className="p-3 flex items-center justify-between border-b border-border/30">
                                 <div className="flex items-center gap-2">
@@ -1065,7 +1178,7 @@ export default function ProjectPage() {
                                                 <Badge key={l.label.id} variant="outline" className="text-[9px] px-1 py-0 hidden sm:inline-flex" style={{ borderColor: `${l.label.color}30`, color: l.label.color }}>{l.label.name}</Badge>
                                             ))}
                                             <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${priorityColors[task.priority]}`}>{task.priority}</Badge>
-                                            {task.dueDate && <span className="text-[10px] text-muted-foreground hidden sm:inline">{new Date(task.dueDate).toLocaleDateString()}</span>}
+                                            {task.dueDate && <span className="text-[10px] text-muted-foreground hidden sm:inline">{new Date(task.dueDate).toLocaleDateString("fa-IR")}</span>}
                                             {task.assignee && (
                                                 <Avatar className="h-5 w-5"><AvatarFallback className="text-[8px]" style={{ backgroundColor: userColor(task.assignee) + "20", color: userColor(task.assignee) }}>{task.assignee.name.split(" ").map(n => n[0]).join("")}</AvatarFallback></Avatar>
                                             )}
@@ -1079,7 +1192,7 @@ export default function ProjectPage() {
             )}
 
             {/* Table View */}
-            {boardView === "table" && (
+            {isFiltered && boardView === "table" && (
                 <div className="rounded-xl border border-border/50 overflow-x-auto" style={{ minHeight: "calc(100vh - 200px)" }}>
                     <table className="w-full text-sm">
                         <thead className="bg-muted/40 border-b border-border/30">
@@ -1094,7 +1207,7 @@ export default function ProjectPage() {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border/30">
-                            {allTasksSorted.map(task => (
+                            {displayTasks.map(task => (
                                 <tr key={task.id} className={`cursor-pointer hover:bg-muted/20 transition-colors ${task.isPinned ? "bg-amber-500/5" : ""}`} onClick={() => openEditTask(task)}>
                                     <td className="p-3">
                                         {canEditTaskItem(task) && (
@@ -1110,11 +1223,46 @@ export default function ProjectPage() {
                                     <td className="p-3"><Badge variant="outline" className={`text-[10px] ${statusColors[task.status]}`}>{task.status.replace("_", " ")}</Badge></td>
                                     <td className="p-3"><Badge variant="outline" className={`text-[10px] ${priorityColors[task.priority]}`}>{task.priority}</Badge></td>
                                     <td className="p-3 text-muted-foreground hidden sm:table-cell">{task.assignee?.name || "—"}</td>
-                                    <td className="p-3 text-muted-foreground hidden sm:table-cell">{task.dueDate ? new Date(task.dueDate).toLocaleDateString() : "—"}</td>
+                                    <td className="p-3 text-muted-foreground hidden sm:table-cell">{task.dueDate ? new Date(task.dueDate).toLocaleDateString("fa-IR") : "—"}</td>
                                 </tr>
                             ))}
                         </tbody>
                     </table>
+                </div>
+            )}
+
+            {/* Sprint Cards Hub */}
+            {!isFiltered && (
+                <div className="space-y-4" style={{ minHeight: "calc(100vh - 200px)" }}>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <Link href={`/dashboard/projects/${params.slug}?sprint=all`} className="bg-card/30 rounded-xl border border-border/50 p-4 hover:border-primary/40 transition-colors">
+                            <div className="flex items-center gap-2 mb-1">
+                                <Columns3 className="h-4 w-4 text-primary" />
+                                <h3 className="font-semibold text-sm">All tasks</h3>
+                            </div>
+                            <p className="text-xs text-muted-foreground">{allTasksSorted.length} tasks across all sprints</p>
+                        </Link>
+                        {(project?.sprints ?? []).map((sprint) => {
+                            const sprintTasks = allTasksSorted.filter(t => t.sprintId === sprint.id);
+                            return (
+                                <Link key={sprint.id} href={`/dashboard/projects/${params.slug}?sprint=${sprint.id}`} className="bg-card/30 rounded-xl border border-border/50 p-4 hover:border-primary/40 transition-colors">
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <Calendar className="h-4 w-4 text-primary" />
+                                        <h3 className="font-semibold text-sm">{sprint.name}</h3>
+                                    </div>
+                                    {sprint.goal && <p className="text-xs text-muted-foreground line-clamp-1">{sprint.goal}</p>}
+                                    {sprint.description && <p className="text-xs text-muted-foreground truncate">{sprint.description}</p>}
+                                    <p className="text-xs text-muted-foreground mt-1">
+                                        {new Date(sprint.startDate).toLocaleDateString("fa-IR")} - {new Date(sprint.endDate).toLocaleDateString("fa-IR")}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground mt-1">{sprintTasks.length} tasks</p>
+                                </Link>
+                            );
+                        })}
+                    </div>
+                    {(project?.sprints ?? []).length === 0 && (
+                        <p className="text-sm text-muted-foreground">No sprints yet. Click "Sprints" to create one.</p>
+                    )}
                 </div>
             )}
 
@@ -1187,16 +1335,31 @@ export default function ProjectPage() {
                                     </SelectContent>
                                 </Select>
                             </div>
+                            <div className="space-y-2">
+                                <Label>Sprint</Label>
+                                <Select value={taskSprint} onValueChange={setTaskSprint} disabled={!canEditThisTask}>
+                                    <SelectTrigger className="bg-background/50">
+                                        <SelectValue placeholder="No sprint" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="none">No Sprint</SelectItem>
+                                        {(project?.sprints ?? []).map((s) => (
+                                            <SelectItem key={s.id} value={s.id}>
+                                                {s.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
                         </div>
 
                         {/* Due Date & Assignee */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <Label>Due Date</Label>
-                                <Input
-                                    type="date"
+                                <JalaliDatePicker
                                     value={taskDueDate}
-                                    onChange={(e) => setTaskDueDate(e.target.value)}
+                                    onChange={setTaskDueDate}
                                     disabled={!canEditThisTask}
                                     className="bg-background/50"
                                 />
@@ -1550,6 +1713,123 @@ export default function ProjectPage() {
                             </>
                         )}
                     </div>
+                </DialogContent>
+            </Dialog>
+
+            {/* Sprint Management Dialog */}
+            <Dialog open={sprintDialogOpen} onOpenChange={(open) => { setSprintDialogOpen(open); if (!open) resetSprintForm(); }}>
+                <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>Sprints</DialogTitle>
+                        <DialogDescription>Create and manage sprints for this project.</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                        <div className="space-y-2">
+                            <Label>Sprint name</Label>
+                            <Input value={sprintName} onChange={(e) => setSprintName(e.target.value)} placeholder="Sprint 1" className="bg-background/50" />
+                        </div>
+                        <div className="space-y-2">
+                            <Label>Goal</Label>
+                            <Input value={sprintGoal} onChange={(e) => setSprintGoal(e.target.value)} placeholder="What should this sprint achieve?" className="bg-background/50" />
+                        </div>
+                        <div className="space-y-2">
+                            <Label>Description</Label>
+                            <Textarea value={sprintDescription} onChange={(e) => setSprintDescription(e.target.value)} placeholder="Optional details" className="bg-background/50" />
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <Label>Start date</Label>
+                                <JalaliDatePicker value={sprintStart} onChange={setSprintStart} className="bg-background/50" />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>End date</Label>
+                                <JalaliDatePicker value={sprintEnd} onChange={setSprintEnd} className="bg-background/50" />
+                            </div>
+                        </div>
+                        <div className="flex gap-2">
+                            <Button onClick={handleSaveSprint} disabled={savingSprint || !sprintName.trim() || !sprintStart || !sprintEnd}>
+                                {savingSprint ? (editingSprintId ? "Saving..." : "Creating...") : (editingSprintId ? "Update Sprint" : "Create Sprint")}
+                            </Button>
+                            {editingSprintId && (
+                                <Button variant="outline" onClick={resetSprintForm} disabled={savingSprint}>
+                                    Cancel
+                                </Button>
+                            )}
+                        </div>
+                        <div className="space-y-2">
+                            {(project?.sprints ?? []).map((sprint) => (
+                                <div key={sprint.id} className="flex items-start justify-between p-2 rounded-lg border border-border/50 gap-2">
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-medium">{sprint.name}</p>
+                                        {sprint.goal && <p className="text-xs text-muted-foreground">{sprint.goal}</p>}
+                                        {sprint.description && <p className="text-xs text-muted-foreground line-clamp-2">{sprint.description}</p>}
+                                        <p className="text-xs text-muted-foreground">
+                                            {new Date(sprint.startDate).toLocaleDateString("fa-IR")} - {new Date(sprint.endDate).toLocaleDateString("fa-IR")}
+                                            {sprint._count ? ` · ${sprint._count.tasks} tasks` : ""}
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center gap-1 flex-shrink-0">
+                                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEditSprint(sprint)}>
+                                            <Pencil className="h-3.5 w-3.5" />
+                                        </Button>
+                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => handleDeleteSprint(sprint.id)}>
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                        </Button>
+                                    </div>
+                                </div>
+                            ))}
+                            {(project?.sprints ?? []).length === 0 && (
+                                <p className="text-sm text-muted-foreground">No sprints yet.</p>
+                            )}
+                        </div>
+                    </div>
+                </DialogContent>
+            </Dialog>
+
+            {/* Sprint Info Dialog */}
+            <Dialog open={sprintInfoOpen} onOpenChange={setSprintInfoOpen}>
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>
+                            {project?.sprints?.find(s => s.id === sprintFilter)?.name || "Sprint"}
+                        </DialogTitle>
+                        <DialogDescription>Complete sprint information</DialogDescription>
+                    </DialogHeader>
+                    {(() => {
+                        const sprint = project?.sprints?.find(s => s.id === sprintFilter);
+                        if (!sprint) return null;
+                        const sprintTasks = allTasksSorted.filter(t => t.sprintId === sprint.id);
+                        return (
+                            <div className="space-y-3">
+                                {sprint.goal && (
+                                    <div>
+                                        <Label>Goal</Label>
+                                        <p className="text-sm text-muted-foreground mt-1">{sprint.goal}</p>
+                                    </div>
+                                )}
+                                {sprint.description && (
+                                    <div>
+                                        <Label>Description</Label>
+                                        <p className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap">{sprint.description}</p>
+                                    </div>
+                                )}
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <Label>Start date</Label>
+                                        <p className="text-sm text-muted-foreground mt-1">{new Date(sprint.startDate).toLocaleDateString("fa-IR")}</p>
+                                    </div>
+                                    <div>
+                                        <Label>End date</Label>
+                                        <p className="text-sm text-muted-foreground mt-1">{new Date(sprint.endDate).toLocaleDateString("fa-IR")}</p>
+                                    </div>
+                                </div>
+                                <div>
+                                    <Label>Tasks</Label>
+                                    <p className="text-sm text-muted-foreground mt-1">{sprintTasks.length} tasks</p>
+                                </div>
+                            </div>
+                        );
+                    })()}
                 </DialogContent>
             </Dialog>
         </div>

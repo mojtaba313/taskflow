@@ -51,6 +51,7 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -65,6 +66,15 @@ function DialogContent({
           className
         )}
         {...props}
+        onInteractOutside={(e) => {
+          const target = e.target as HTMLElement | null;
+          const closest = target?.closest?.(".rmdp-container, .rmdp-calendar, .rmdp-wrapper, .rmdp-portal-fix");
+          if (closest) {
+            e.preventDefault();
+            return;
+          }
+          onInteractOutside?.(e);
+        }}
       >
         {children}
         {showCloseButton && (

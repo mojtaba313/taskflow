@@ -8,7 +8,7 @@ export async function POST(req: Request) {
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { title, description, columnId, priority, status, dueDate, assignedTo, categoryId } = await req.json();
+    const { title, description, columnId, priority, status, dueDate, assignedTo, categoryId, sprintId } = await req.json();
 
     if (!title?.trim() || !columnId) {
         return NextResponse.json({ error: "Title and column are required" }, { status: 400 });
@@ -41,6 +41,13 @@ export async function POST(req: Request) {
         }
     }
 
+    if (sprintId && sprintId !== "none") {
+        const sprint = await prisma.sprint.findUnique({ where: { id: sprintId }, select: { projectId: true } });
+        if (!sprint || sprint.projectId !== column.projectId) {
+            return NextResponse.json({ error: "Invalid sprint" }, { status: 400 });
+        }
+    }
+
     // Get max position in column
     const maxPos = await prisma.task.aggregate({
         where: { columnId },
@@ -58,11 +65,13 @@ export async function POST(req: Request) {
             dueDate: dueDate ? new Date(dueDate) : null,
             assignedTo: assignedTo || null,
             categoryId: categoryId && categoryId !== "none" ? categoryId : null,
+            sprintId: sprintId && sprintId !== "none" ? sprintId : null,
             createdBy: session.user.id,
         },
         include: {
             assignee: { select: { id: true, name: true, email: true, avatar: true, color: true } },
             category: { select: { id: true, name: true, color: true } },
+            sprint: { select: { id: true, name: true, startDate: true, endDate: true } },
             _count: { select: { comments: true, checklistItems: true } },
             checklistItems: { orderBy: { position: "asc" } },
         },
@@ -111,7 +120,7 @@ export async function PUT(req: Request) {
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { id, title, description, columnId, position, priority, status, dueDate, assignedTo, isDone, isPinned, categoryId } = await req.json();
+    const { id, title, description, columnId, position, priority, status, dueDate, assignedTo, isDone, isPinned, categoryId, sprintId } = await req.json();
 
     if (!id) return NextResponse.json({ error: "Task ID required" }, { status: 400 });
 
@@ -125,7 +134,7 @@ export async function PUT(req: Request) {
     const access = await getProjectAccess(existingTask.column.projectId, session.user.id);
     if (!access) return NextResponse.json({ error: "Not a project member" }, { status: 403 });
 
-    const coreEdit = [title, description, priority, dueDate, isPinned, categoryId].some(v => v !== undefined);
+    const coreEdit = [title, description, priority, dueDate, isPinned, categoryId, sprintId].some(v => v !== undefined);
     const assignChange = assignedTo !== undefined;
     const statusChange = [columnId, position, status, isDone].some(v => v !== undefined);
 
@@ -192,6 +201,15 @@ export async function PUT(req: Request) {
     if (isDone !== undefined) updateData.isDone = isDone;
     if (isPinned !== undefined) updateData.isPinned = isPinned;
     if (categoryId !== undefined) updateData.categoryId = categoryId && categoryId !== "none" ? categoryId : null;
+    if (sprintId !== undefined) {
+        if (sprintId && sprintId !== "none") {
+            const sprint = await prisma.sprint.findUnique({ where: { id: sprintId }, select: { projectId: true } });
+            if (!sprint || sprint.projectId !== existingTask.column.projectId) {
+                return NextResponse.json({ error: "Invalid sprint" }, { status: 400 });
+            }
+        }
+        updateData.sprintId = sprintId && sprintId !== "none" ? sprintId : null;
+    }
 
     const task = await prisma.task.update({
         where: { id },
@@ -199,6 +217,7 @@ export async function PUT(req: Request) {
         include: {
             assignee: { select: { id: true, name: true, email: true, avatar: true, color: true } },
             category: { select: { id: true, name: true, color: true } },
+            sprint: { select: { id: true, name: true, startDate: true, endDate: true } },
             _count: { select: { comments: true, checklistItems: true } },
             checklistItems: { orderBy: { position: "asc" } },
         },

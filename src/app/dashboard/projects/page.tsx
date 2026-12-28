@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { JalaliDatePicker } from "@/components/ui/jalali-date-picker";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -256,11 +257,11 @@ export default function ProjectsPage() {
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <Label>Start Date</Label>
-                                <Input type="date" value={editStartDate} onChange={(e) => setEditStartDate(e.target.value)} />
+                                <JalaliDatePicker value={editStartDate} onChange={setEditStartDate} />
                             </div>
                             <div className="space-y-2">
                                 <Label>Due Date</Label>
-                                <Input type="date" value={editDueDate} onChange={(e) => setEditDueDate(e.target.value)} />
+                                <JalaliDatePicker value={editDueDate} onChange={setEditDueDate} />
                             </div>
                         </div>
 

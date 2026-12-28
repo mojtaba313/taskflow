@@ -152,7 +152,7 @@ export default function DashboardPage() {
                                                     </span>
                                                     {project.dueDate && (
                                                         <span className="flex items-center gap-1">
-                                                            <Calendar className="h-3 w-3" /> {new Date(project.dueDate).toLocaleDateString()}
+                                                            <Calendar className="h-3 w-3" /> {new Date(project.dueDate).toLocaleDateString("fa-IR")}
                                                         </span>
                                                     )}
                                                 </div>
