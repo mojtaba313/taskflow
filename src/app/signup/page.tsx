@@ -186,7 +186,7 @@ function SignupForm() {
                 }
             }
 
-            toast.success("Welcome to TaskFlow!");
+            toast.success("Welcome to Rostia Task!");
             router.push("/dashboard");
             router.refresh();
         } catch {
@@ -212,7 +212,7 @@ function SignupForm() {
                             ? `We sent a 6-digit code to ${email}`
                             : inviteInfo
                                 ? "Create your account to join the project"
-                                : "Get started with TaskFlow for free"
+                                : "Get started with Rostia Task for free"
                         }
                     </CardDescription>
 

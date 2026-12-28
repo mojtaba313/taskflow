@@ -1,6 +1,6 @@
-# Contributing to TaskFlow
+# Contributing to Rostia Task
 
-Thank you for your interest in contributing to TaskFlow! This guide will help you get started.
+Thank you for your interest in contributing to Rostia Task! This guide will help you get started.
 
 ## Table of Contents
 
@@ -182,4 +182,4 @@ Open a [GitHub issue](https://github.com/taskflow-pm/taskflow/issues/new) or [st
 
 ---
 
-Thank you for helping make TaskFlow better!
+Thank you for helping make Rostia Task better!

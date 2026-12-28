@@ -1,6 +1,6 @@
 <div align="center">
 
-# TaskFlow
+# Rostia Task
 
 **Open source project management for teams that ship.**
 
@@ -106,7 +106,7 @@ Copy `.env.example` to `.env` and configure:
 | `SMTP_PORT` | Yes | SMTP port (587 for TLS, 465 for SSL) |
 | `SMTP_USER` | Yes | SMTP username |
 | `SMTP_PASS` | Yes | SMTP password |
-| `SMTP_FROM` | No | From address (default: `TaskFlow <noreply@taskflow.app>`) |
+| `SMTP_FROM` | No | From address (default: `Rostia Task <noreply@taskflow.app>`) |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | No | VAPID public key for push notifications |
 | `VAPID_PRIVATE_KEY` | No | VAPID private key for push notifications |
 | `R2_ENDPOINT` | No | Cloudflare R2 / S3 endpoint URL |
@@ -245,8 +245,8 @@ This project is licensed under the [MIT License](LICENSE) — free for personal 
 
 <div align="center">
 
-Made with ❤️ by the [TaskFlow community](https://github.com/taskflow-pm/taskflow)
+Made with ❤️ by the [Rostia Task community](https://github.com/taskflow-pm/taskflow)
 
-If TaskFlow helps you, consider giving it a ⭐ on GitHub!
+If Rostia Task helps you, consider giving it a ⭐ on GitHub!
 
 </div>

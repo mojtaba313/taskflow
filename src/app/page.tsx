@@ -111,7 +111,7 @@ export default function HomePage() {
                         <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
                             <LayoutDashboard className="h-4 w-4 text-primary-foreground" />
                         </div>
-                        <span className="text-lg font-bold tracking-tight">TaskFlow</span>
+                        <span className="text-lg font-bold tracking-tight">Rostia Task</span>
                     </Link>
 
                     <div className="hidden md:flex items-center gap-8 text-sm text-muted-foreground">
@@ -317,7 +317,7 @@ export default function HomePage() {
                             Proudly Open Source
                         </h2>
                         <p className="text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto">
-                            TaskFlow is open source and free forever. Self-host it, modify it,
+                            Rostia Task is open source and free forever. Self-host it, modify it,
                             and make it yours. No vendor lock-in, no hidden costs.
                         </p>
                     </div>
@@ -367,7 +367,7 @@ export default function HomePage() {
                             Up and Running in Minutes
                         </h2>
                         <p className="text-base sm:text-lg text-muted-foreground">
-                            Three commands to your own TaskFlow instance.
+                            Three commands to your own Rostia Task instance.
                         </p>
                     </div>
 
@@ -432,7 +432,7 @@ export default function HomePage() {
                                 <div className="w-7 h-7 bg-primary rounded-lg flex items-center justify-center">
                                     <LayoutDashboard className="h-3.5 w-3.5 text-primary-foreground" />
                                 </div>
-                                <span className="font-bold">TaskFlow</span>
+                                <span className="font-bold">Rostia Task</span>
                             </div>
                             <p className="text-sm text-muted-foreground leading-relaxed">
                                 Open source project management for teams that ship.
@@ -473,7 +473,7 @@ export default function HomePage() {
 
                     <div className="mt-12 pt-6 border-t border-border/30 flex flex-col sm:flex-row items-center justify-between gap-4">
                         <p className="text-sm text-muted-foreground">
-                            &copy; {new Date().getFullYear()} TaskFlow. Released under the MIT License.
+                            &copy; {new Date().getFullYear()} Rostia Task. Released under the MIT License.
                         </p>
                         <div className="flex items-center gap-1 text-sm text-muted-foreground">
                             Built with <Heart className="h-3.5 w-3.5 text-red-400 mx-0.5" /> by the community

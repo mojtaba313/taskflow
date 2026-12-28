@@ -8,7 +8,7 @@ interface MobileHeaderProps {
     title?: string;
 }
 
-export function MobileHeader({ title = "TaskFlow" }: MobileHeaderProps) {
+export function MobileHeader({ title = "Rostia Task" }: MobileHeaderProps) {
     const { toggle } = useSidebar();
 
     return (

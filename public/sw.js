@@ -1,4 +1,4 @@
-// TaskFlow Service Worker for Push Notifications
+// Rostia Task Service Worker for Push Notifications
 
 self.addEventListener("install", (event) => {
     self.skipWaiting();
@@ -16,7 +16,7 @@ self.addEventListener("push", (event) => {
         const { title, body, icon, badge, tag, data } = payload;
 
         event.waitUntil(
-            self.registration.showNotification(title || "TaskFlow", {
+            self.registration.showNotification(title || "Rostia Task", {
                 body: body || "",
                 icon: icon || "/icons/icon-192.png",
                 badge: badge || "/icons/badge-72.png",

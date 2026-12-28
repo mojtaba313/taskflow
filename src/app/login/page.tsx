@@ -51,7 +51,7 @@ export default function LoginPage() {
                         <LayoutDashboard className="h-6 w-6 text-primary" />
                     </div>
                     <CardTitle className="text-2xl font-bold">Welcome back</CardTitle>
-                    <CardDescription>Sign in to your TaskFlow account</CardDescription>
+                    <CardDescription>Sign in to your Rostia Task account</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <form onSubmit={handleSubmit} className="space-y-4">

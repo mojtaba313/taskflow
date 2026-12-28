@@ -1,5 +1,5 @@
 /**
- * Beautiful HTML email templates for TaskFlow notifications.
+ * Beautiful HTML email templates for Rostia Task notifications.
  * All templates are inline-styled for maximum email client compatibility.
  */
 
@@ -17,7 +17,7 @@ function baseLayout(content: string, preheader?: string): string {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TaskFlow</title>
+  <title>Rostia Task</title>
 </head>
 <body style="margin:0;padding:0;background-color:${BG_COLOR};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;">
   ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;">${preheader}</div>` : ""}
@@ -31,7 +31,7 @@ function baseLayout(content: string, preheader?: string): string {
               <table role="presentation" cellpadding="0" cellspacing="0">
                 <tr>
                   <td style="background:${BRAND_GRADIENT};border-radius:12px;padding:10px 14px;">
-                    <span style="color:#ffffff;font-size:20px;font-weight:700;letter-spacing:-0.5px;">TaskFlow</span>
+                    <span style="color:#ffffff;font-size:20px;font-weight:700;letter-spacing:-0.5px;">Rostia Task</span>
                   </td>
                 </tr>
               </table>
@@ -51,7 +51,7 @@ function baseLayout(content: string, preheader?: string): string {
           <tr>
             <td align="center" style="padding-top:24px;">
               <p style="margin:0;font-size:12px;color:${TEXT_MUTED};line-height:1.6;">
-                This email was sent by <strong style="color:${TEXT_COLOR};">TaskFlow</strong> — Project Management
+                This email was sent by <strong style="color:${TEXT_COLOR};">Rostia Task</strong> — Project Management
               </p>
               <p style="margin:4px 0 0;font-size:11px;color:#9ca3af;">
                 If you didn't expect this email, you can safely ignore it.
@@ -290,7 +290,7 @@ export function platformInviteEmail(data: {
     signupUrl: string;
 }): { subject: string; html: string } {
     return {
-        subject: `${data.invitedByName} invited you to join "${data.projectName}" on TaskFlow`,
+        subject: `${data.invitedByName} invited you to join "${data.projectName}" on Rostia Task`,
         html: baseLayout(`
       <td style="padding:32px 32px 28px;">
         <!-- Welcome Header -->
@@ -309,23 +309,23 @@ export function platformInviteEmail(data: {
           <p style="margin:8px 0 0;font-size:13px;color:${BRAND_COLOR};font-weight:500;">Role: ${data.role}</p>
         </div>
 
-        <!-- What is TaskFlow -->
+        <!-- What is Rostia Task -->
         <div style="margin:20px 0;padding:16px 20px;border-radius:12px;background-color:#f8fafc;border:1px solid ${BORDER_COLOR};">
-          <p style="margin:0 0 8px;font-size:14px;font-weight:600;color:${TEXT_COLOR};">What is TaskFlow?</p>
+          <p style="margin:0 0 8px;font-size:14px;font-weight:600;color:${TEXT_COLOR};">What is Rostia Task?</p>
           <p style="margin:0;font-size:13px;color:${TEXT_MUTED};line-height:1.6;">
-            TaskFlow is a modern project management tool with kanban boards, task tracking, real-time collaboration, and more. Create your free account to get started.
+            Rostia Task is a modern project management tool with kanban boards, task tracking, real-time collaboration, and more. Create your free account to get started.
           </p>
         </div>
 
         <!-- CTA -->
         <div style="text-align:center;margin-top:24px;">
-          ${ctaButton("Join TaskFlow & Start Collaborating", data.signupUrl)}
+          ${ctaButton("Join Rostia Task & Start Collaborating", data.signupUrl)}
           <p style="margin:12px 0 0;font-size:12px;color:${TEXT_MUTED};">
             Free to join · No credit card required
           </p>
         </div>
       </td>
-    `, `${data.invitedByName} invited you to join "${data.projectName}" on TaskFlow — Create your free account to collaborate`),
+    `, `${data.invitedByName} invited you to join "${data.projectName}" on Rostia Task — Create your free account to collaborate`),
     };
 }
 
@@ -334,7 +334,7 @@ export function otpVerificationEmail(data: {
     code: string;
 }): { subject: string; html: string } {
     return {
-        subject: `${data.code} is your TaskFlow verification code`,
+        subject: `${data.code} is your Rostia Task verification code`,
         html: baseLayout(`
       <td style="padding:32px 32px 28px;">
         <div style="text-align:center;margin-bottom:24px;">
@@ -359,7 +359,7 @@ export function otpVerificationEmail(data: {
           </p>
         </div>
       </td>
-    `, `Your TaskFlow verification code is ${data.code}`),
+    `, `Your Rostia Task verification code is ${data.code}`),
     };
 }
 
@@ -398,6 +398,6 @@ export function passwordResetEmail(data: {
           If you didn't request a password reset, please ignore this email.
         </p>
       </td>
-    `, "Reset your TaskFlow password — this link expires in 1 hour"),
+    `, "Reset your Rostia Task password — this link expires in 1 hour"),
     };
 }

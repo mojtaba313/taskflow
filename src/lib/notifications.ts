@@ -214,9 +214,9 @@ async function sendEmailHtml(to: string, subject: string, html: string) {
         return;
     }
 
-    const smtpFrom = process.env.SMTP_FROM || "TaskFlow <noreply@taskflow.app>";
+    const smtpFrom = process.env.SMTP_FROM || "Rostia Task <noreply@taskflow.app>";
 
-    await transporter.sendMail({ from: smtpFrom, to, subject: `[TaskFlow] ${subject}`, html });
+    await transporter.sendMail({ from: smtpFrom, to, subject: `[Rostia Task] ${subject}`, html });
     console.log("[Email] Sent to:", to);
 }
 
@@ -230,18 +230,18 @@ async function sendEmailSimple(to: string, subject: string, body: string) {
         return;
     }
 
-    const smtpFrom = process.env.SMTP_FROM || "TaskFlow <noreply@taskflow.app>";
+    const smtpFrom = process.env.SMTP_FROM || "Rostia Task <noreply@taskflow.app>";
 
     await transporter.sendMail({
         from: smtpFrom,
         to,
-        subject: `[TaskFlow] ${subject}`,
+        subject: `[Rostia Task] ${subject}`,
         html: `
       <div style="font-family: -apple-system, sans-serif; max-width: 500px; margin: 0 auto; padding: 20px;">
         <h2 style="color: #6366f1; margin-bottom: 4px;">${subject}</h2>
         <p style="color: #555; font-size: 14px;">${body}</p>
         <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
-        <p style="color: #999; font-size: 12px;">From TaskFlow — Project Management</p>
+        <p style="color: #999; font-size: 12px;">From Rostia Task — Project Management</p>
       </div>
     `,
     });
@@ -258,7 +258,7 @@ export async function sendEmail(to: string, subject: string, body: string) {
       <h2 style="color: #6366f1; margin-bottom: 4px;">${subject}</h2>
       <p style="color: #555; font-size: 14px;">${body}</p>
       <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
-      <p style="color: #999; font-size: 12px;">From TaskFlow — Project Management</p>
+      <p style="color: #999; font-size: 12px;">From Rostia Task — Project Management</p>
     </div>
   `);
 }

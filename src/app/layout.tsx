@@ -7,7 +7,7 @@ import { SessionProvider } from "next-auth/react";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "TaskFlow — Project Management",
+  title: "Rostia Task — Project Management",
   description: "A powerful project management tool with Kanban boards, team collaboration, and notifications.",
 };
 

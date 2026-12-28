@@ -41,7 +41,7 @@ function SidebarContent() {
                 <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
                     <LayoutDashboard className="h-4 w-4 text-primary-foreground" />
                 </div>
-                <span className="text-lg font-bold">TaskFlow</span>
+                <span className="text-lg font-bold">Rostia Task</span>
             </div>
 
             {/* New Project Button */}
