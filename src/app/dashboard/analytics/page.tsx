@@ -126,7 +126,7 @@ export default function AnalyticsPage() {
                                 <YAxis tick={{ fontSize: 10, fill: "#888" }} allowDecimals={false} />
                                 <Tooltip
                                     contentStyle={{ background: "#1a1a2e", border: "1px solid #333", borderRadius: 8, fontSize: 12 }}
-                                    labelFormatter={(d) => new Date(d).toLocaleDateString()}
+                                    labelFormatter={(d) => new Date(d as string | number).toLocaleDateString()}
                                 />
                                 <Area type="monotone" dataKey="created" stroke="#6366f1" fill="url(#colorCreated)" name="Created" />
                                 <Area type="monotone" dataKey="completed" stroke="#10b981" fill="url(#colorCompleted)" name="Completed" />
