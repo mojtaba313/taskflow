@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sendNotification } from "@/lib/notifications";
+import { getProjectAccess } from "@/lib/permissions";
 
 export async function GET(req: Request) {
     const session = await auth();
@@ -11,6 +12,15 @@ export async function GET(req: Request) {
     const taskId = searchParams.get("taskId");
 
     if (!taskId) return NextResponse.json({ error: "Task ID required" }, { status: 400 });
+
+    const task = await prisma.task.findUnique({
+        where: { id: taskId },
+        select: { column: { select: { projectId: true } } },
+    });
+    if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
+
+    const access = await getProjectAccess(task.column.projectId, session.user.id);
+    if (!access) return NextResponse.json({ error: "Not a project member" }, { status: 403 });
 
     const comments = await prisma.taskComment.findMany({
         where: { taskId },
@@ -37,6 +47,15 @@ export async function POST(req: Request) {
         if (!taskId || !content?.trim()) {
             return NextResponse.json({ error: "Task ID and content are required" }, { status: 400 });
         }
+
+        const taskProject = await prisma.task.findUnique({
+            where: { id: taskId },
+            select: { column: { select: { projectId: true } } },
+        });
+        if (!taskProject) return NextResponse.json({ error: "Task not found" }, { status: 404 });
+
+        const access = await getProjectAccess(taskProject.column.projectId, session.user.id);
+        if (!access) return NextResponse.json({ error: "Not a project member" }, { status: 403 });
 
         const mentionedIds: string[] = mentions || [];
 

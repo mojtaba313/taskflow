@@ -24,7 +24,7 @@ function formatDuration(seconds: number): string {
     return `${s}s`;
 }
 
-export function TimeTracker({ taskId }: { taskId: string }) {
+export function TimeTracker({ taskId, canTrack = true }: { taskId: string; canTrack?: boolean }) {
     const [entries, setEntries] = useState<TimeEntryData[]>([]);
     const [activeTimer, setActiveTimer] = useState<TimeEntryData | null>(null);
     const [elapsed, setElapsed] = useState(0);
@@ -58,6 +58,7 @@ export function TimeTracker({ taskId }: { taskId: string }) {
     }, [activeTimer]);
 
     const startTimer = async () => {
+        if (!canTrack) return;
         const res = await fetch("/api/time-entries", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -81,6 +82,7 @@ export function TimeTracker({ taskId }: { taskId: string }) {
     };
 
     const logManual = async () => {
+        if (!canTrack) return;
         const mins = parseInt(manualMinutes);
         if (!mins || mins <= 0) return;
         const res = await fetch("/api/time-entries", {
@@ -109,6 +111,7 @@ export function TimeTracker({ taskId }: { taskId: string }) {
             <Label className="flex items-center gap-2"><Clock className="h-4 w-4" /> Time Tracking</Label>
 
             {/* Timer Control */}
+            {canTrack ? (
             <div className="flex items-center gap-3">
                 {activeTimer ? (
                     <>
@@ -129,9 +132,12 @@ export function TimeTracker({ taskId }: { taskId: string }) {
                     <Plus className="h-3 w-3 mr-1" /> Log Time
                 </Button>
             </div>
+            ) : (
+                <p className="text-xs text-muted-foreground">Only the assigned user can start or log time on this task.</p>
+            )}
 
             {/* Manual Log */}
-            {showManual && (
+            {canTrack && showManual && (
                 <div className="flex items-center gap-2 p-2 bg-muted/50 rounded-lg">
                     <Input
                         type="number"
@@ -169,9 +175,11 @@ export function TimeTracker({ taskId }: { taskId: string }) {
                             </div>
                             <div className="flex items-center gap-2">
                                 <span className="text-muted-foreground">{new Date(entry.startTime).toLocaleDateString()}</span>
-                                <button onClick={() => deleteEntry(entry.id)} className="opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <Trash2 className="h-3 w-3 text-destructive" />
-                                </button>
+                                {canTrack && (
+                                    <button onClick={() => deleteEntry(entry.id)} className="opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <Trash2 className="h-3 w-3 text-destructive" />
+                                    </button>
+                                )}
                             </div>
                         </div>
                     ))}

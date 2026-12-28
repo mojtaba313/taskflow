@@ -35,6 +35,8 @@ model User {
   notificationSettings  NotificationSettings?
   pushSubscriptions     PushSubscription[]
   timeEntries           TimeEntry[]
+  supervisedMembers     MemberSupervision[] @relation("SupervisionAdmin")
+  memberSupervisions    MemberSupervision[] @relation("SupervisionMember")
 }
 
 model Category {
@@ -73,23 +75,44 @@ model Project {
   labels         Label[]
   templates      TaskTemplate[]
   invites        ProjectInvite[]
+  supervisions   MemberSupervision[]
 
   @@index([ownerId])
   @@index([categoryId])
 }
 
 model ProjectMember {
-  id        String   @id @default(cuid())
-  projectId String
-  userId    String
-  role      String   @default("member")
-  createdAt DateTime @default(now())
+  id          String   @id @default(cuid())
+  projectId   String
+  userId      String
+  role        String   @default("member")
+  // Only used for admins: permissions granted by the project owner.
+  permissions String[] @default([])
+  createdAt   DateTime @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, userId])
   @@index([userId])
+}
+
+// Many-to-many supervision: an admin can supervise many members,
+// and a member can be supervised by one or more admins.
+model MemberSupervision {
+  id        String   @id @default(cuid())
+  projectId String
+  adminId   String
+  memberId  String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  admin   User    @relation("SupervisionAdmin", fields: [adminId], references: [id], onDelete: Cascade)
+  member  User    @relation("SupervisionMember", fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, adminId, memberId])
+  @@index([projectId, memberId])
+  @@index([projectId, adminId])
 }
 
 model Column {

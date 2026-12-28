@@ -1,6 +1,17 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getProjectAccess, canManageTask } from "@/lib/permissions";
+
+async function getTaskWithAccess(taskId: string, userId: string) {
+    const task = await prisma.task.findUnique({
+        where: { id: taskId },
+        select: { id: true, createdBy: true, assignedTo: true, column: { select: { projectId: true } } },
+    });
+    if (!task) return { task: null, access: null };
+    const access = await getProjectAccess(task.column.projectId, userId);
+    return { task, access };
+}
 
 // GET - List time entries for a task
 export async function GET(req: Request) {
@@ -11,6 +22,9 @@ export async function GET(req: Request) {
     const taskId = searchParams.get("taskId");
 
     if (!taskId) return NextResponse.json({ error: "taskId required" }, { status: 400 });
+
+    const { task, access } = await getTaskWithAccess(taskId, session.user.id);
+    if (!task || !access) return NextResponse.json({ error: "Not authorized" }, { status: 403 });
 
     // Fetch entries and active timer in parallel
     const [entries, activeTimer] = await Promise.all([
@@ -36,6 +50,14 @@ export async function POST(req: Request) {
     const { taskId, action, note, duration } = body;
 
     if (!taskId) return NextResponse.json({ error: "taskId required" }, { status: 400 });
+
+    const { task, access } = await getTaskWithAccess(taskId, session.user.id);
+    if (!task || !access) return NextResponse.json({ error: "Not authorized" }, { status: 403 });
+
+    // Only the assignee (or a manager in scope) can start/log time on a task.
+    if (!canManageTask(access, task)) {
+        return NextResponse.json({ error: "Only the assigned user can track time on this task" }, { status: 403 });
+    }
 
     // START TIMER
     if (action === "start") {
@@ -95,6 +117,21 @@ export async function DELETE(req: Request) {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
     if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+
+    const entry = await prisma.timeEntry.findUnique({
+        where: { id },
+        select: { userId: true, task: { select: { createdBy: true, assignedTo: true, column: { select: { projectId: true } } } } },
+    });
+    if (!entry) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+    const access = await getProjectAccess(entry.task.column.projectId, session.user.id);
+    if (!access) return NextResponse.json({ error: "Not authorized" }, { status: 403 });
+
+    const isOwnerOfEntry = entry.userId === session.user.id;
+    const isManager = access.role === "owner" || (access.role === "admin" && canManageTask(access, entry.task));
+    if (!isOwnerOfEntry && !isManager) {
+        return NextResponse.json({ error: "Not authorized" }, { status: 403 });
+    }
 
     await prisma.timeEntry.delete({ where: { id } });
     return NextResponse.json({ success: true });

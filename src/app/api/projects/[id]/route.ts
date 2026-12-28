@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getProjectAccess, hasPermission } from "@/lib/permissions";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
     const session = await auth();
@@ -41,6 +42,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
                     user: { select: { id: true, name: true, email: true, avatar: true } },
                 },
             },
+            supervisions: {
+                include: {
+                    admin: { select: { id: true, name: true, email: true, avatar: true } },
+                    member: { select: { id: true, name: true, email: true, avatar: true } },
+                },
+            },
             owner: { select: { id: true, name: true, email: true } },
         },
     });
@@ -57,11 +64,13 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const { id } = await params;
     const body = await req.json();
 
-    const project = await prisma.project.findFirst({
-        where: { slug: id, ownerId: session.user.id },
-    });
+    const project = await prisma.project.findFirst({ where: { slug: id } });
+    if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
-    if (!project) return NextResponse.json({ error: "Not found or not authorized" }, { status: 404 });
+    const access = await getProjectAccess(project.id, session.user.id);
+    if (!hasPermission(access, "editProject")) {
+        return NextResponse.json({ error: "Not authorized to edit this project" }, { status: 403 });
+    }
 
     const updateData: Record<string, unknown> = {};
     if (body.name !== undefined) updateData.name = body.name.trim();

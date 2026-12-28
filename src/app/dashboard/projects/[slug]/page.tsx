@@ -34,8 +34,28 @@ import { TimeTracker } from "@/components/time-tracker";
 interface Member {
     id: string;
     role: string;
+    permissions?: string[];
     user: { id: string; name: string; email: string; avatar: string | null };
 }
+
+const ADMIN_PERMISSION_OPTIONS = [
+    { value: "createTask", label: "Create task" },
+    { value: "editTask", label: "Edit task" },
+    { value: "deleteTask", label: "Delete task" },
+    { value: "assignTask", label: "Assign task" },
+    { value: "updateTaskStatus", label: "Update status" },
+    { value: "comment", label: "Comment" },
+    { value: "manageMembers", label: "Manage members" },
+    { value: "editProject", label: "Edit project" },
+];
+
+const ALL_PERMISSIONS = [
+    "view",
+    ...ADMIN_PERMISSION_OPTIONS.map(o => o.value),
+    "manageRoles",
+    "manageSupervisors",
+    "deleteProject",
+];
 
 interface ChecklistItemType {
     id: string;
@@ -86,6 +106,7 @@ interface TaskType {
     isDone: boolean;
     isPinned: boolean;
     assignedTo: string | null;
+    createdBy: string | null;
     assignee: { id: string; name: string; email: string; avatar: string | null } | null;
     _count: { comments: number; checklistItems: number; attachments: number };
     checklistItems: ChecklistItemType[];
@@ -102,6 +123,12 @@ interface ColumnType {
     tasks: TaskType[];
 }
 
+interface SupervisionType {
+    id: string;
+    admin: { id: string; name: string; email: string; avatar: string | null };
+    member: { id: string; name: string; email: string; avatar: string | null };
+}
+
 interface ProjectType {
     id: string;
     name: string;
@@ -111,6 +138,7 @@ interface ProjectType {
     status: string;
     columns: ColumnType[];
     members: Member[];
+    supervisions: SupervisionType[];
     owner: { id: string; name: string; email: string };
     category: { id: string; name: string; color: string } | null;
     labels: LabelType[];
@@ -168,6 +196,106 @@ export default function ProjectPage() {
         }
     );
 
+    const myMembership = project?.members.find(m => m.user.id === session?.user?.id);
+    const myRole = project
+        ? (project.ownerId === session?.user?.id ? "owner" : (myMembership?.role || "member"))
+        : "member";
+    const isOwner = myRole === "owner";
+    const myPermissions = useMemo(() => {
+        if (isOwner) return ALL_PERMISSIONS;
+        if (myRole === "admin") return ["view", ...(myMembership?.permissions ?? [])];
+        return ["view", "createTask", "editTask", "deleteTask", "updateTaskStatus", "comment"];
+    }, [isOwner, myRole, myMembership?.permissions]);
+    const can = useCallback((permission: string) => myPermissions.includes(permission), [myPermissions]);
+    const canCreateTask = can("createTask");
+    const canEditTask = can("editTask");
+    const canDeleteTask = can("deleteTask");
+    const canAssignTask = can("assignTask");
+    const canUpdateStatus = can("updateTaskStatus") || canEditTask;
+    const canManageMembers = can("manageMembers");
+    // Only the owner assigns members to admins and grants permissions.
+    const canManageSupervisors = isOwner;
+    const adminCandidates = (project?.members ?? []).filter(m => m.role === "owner" || m.role === "admin");
+    const mySupervisedMemberIds = new Set(
+        (project?.supervisions ?? [])
+            .filter(s => s.admin.id === session?.user?.id)
+            .map(s => s.member.id)
+    );
+
+    // Members an admin can assign tasks to. The owner can assign to anyone.
+    // Task delete rule: owner deletes any task; admin deletes tasks of
+    // supervised members and tasks they created for themselves; an assigned
+    // task can be deleted by its assignee only if they created it.
+    const canManageTaskItem = (task: TaskType | null | undefined) => {
+        if (!task || !session?.user?.id) return false;
+        if (isOwner) return true;
+        const uid = session.user.id;
+        if (myRole === "admin") {
+            if (task.assignedTo === uid) return true;
+            if (task.assignedTo && mySupervisedMemberIds.has(task.assignedTo)) return true;
+            if (!task.assignedTo && task.createdBy === uid) return true;
+            return false;
+        }
+        if (myRole === "member") {
+            return task.assignedTo === uid;
+        }
+        return false;
+    };
+    const canUpdateTaskStatusItem = (task: TaskType | null | undefined) => {
+        if (!task || !session?.user?.id) return false;
+        if (!canUpdateStatus) return false;
+        if (isOwner) return true;
+        if (myRole === "admin") return canManageTaskItem(task);
+        if (myRole === "member") return task.assignedTo === session.user.id;
+        return false;
+    };
+    const canEditTaskItem = (task: TaskType | null | undefined) => {
+        if (!task || !session?.user?.id) return false;
+        if (!canEditTask) return false;
+        if (isOwner) return true;
+        if (myRole === "admin") {
+            const uid = session.user.id;
+            if (task.assignedTo === uid) return task.createdBy === uid;
+            if (task.assignedTo && mySupervisedMemberIds.has(task.assignedTo)) return true;
+            if (!task.assignedTo && task.createdBy === uid) return true;
+            return false;
+        }
+        if (myRole === "member") return task.createdBy === session.user.id && task.assignedTo === session.user.id;
+        return false;
+    };
+    const canDeleteTaskItem = (task: TaskType | null | undefined) => {
+        if (!task || !canDeleteTask || !session?.user?.id) return false;
+        if (isOwner) return true;
+        const uid = session.user.id;
+        if (myRole === "admin") {
+            if (task.assignedTo === uid) return task.createdBy === uid;
+            if (task.assignedTo && mySupervisedMemberIds.has(task.assignedTo)) return true;
+            if (!task.assignedTo && task.createdBy === uid) return true;
+            return false;
+        }
+        if (myRole === "member") {
+            return task.createdBy === uid && task.assignedTo === uid;
+        }
+        return false;
+    };
+
+    const assignableMembers = useMemo(() => {
+        const members = project?.members ?? [];
+        if (isOwner) return members;
+        if (myRole === "admin" && project && session?.user?.id) {
+            const supervised = new Set(
+                (project.supervisions ?? [])
+                    .filter(s => s.admin.id === session.user.id)
+                    .map(s => s.member.id)
+            );
+            return members.filter(m => m.user.id === session.user.id || supervised.has(m.user.id));
+        }
+        if (myRole === "member" && session?.user?.id) {
+            return members.filter(m => m.user.id === session.user.id);
+        }
+        return [];
+    }, [project, isOwner, myRole, session?.user?.id]);
+
     const [taskDialogOpen, setTaskDialogOpen] = useState(false);
     const [memberDialogOpen, setMemberDialogOpen] = useState(false);
     const [editingTask, setEditingTask] = useState<TaskType | null>(null);
@@ -191,6 +319,7 @@ export default function ProjectPage() {
 
     // Member form
     const [memberEmail, setMemberEmail] = useState("");
+    const [newMemberRole, setNewMemberRole] = useState("member");
     const [addingMember, setAddingMember] = useState(false);
     const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
 
@@ -227,7 +356,7 @@ export default function ProjectPage() {
         setTaskPriority("medium");
         setTaskStatus(defaultStatus);
         setTaskDueDate("");
-        setTaskAssignee("unassigned");
+        setTaskAssignee(myRole === "member" ? (session?.user?.id ?? "unassigned") : "unassigned");
         setChecklistItems([]);
         setNewChecklistText("");
         setTaskDialogOpen(true);
@@ -247,21 +376,39 @@ export default function ProjectPage() {
         setTaskDialogOpen(true);
     };
 
+    const canEditThisTask = editingTask ? canEditTaskItem(editingTask) : true;
+    // Changing assignment is a type of edit, so it also requires the
+    // ability to edit this task's details (ownership rules).
+    const canAssignThisTask = myRole !== "member" && canAssignTask && (editingTask ? canEditTaskItem(editingTask) : true);
+
     const handleSaveTask = async () => {
         if (!taskTitle.trim()) return;
+        if (editingTask && !canUpdateTaskStatusItem(editingTask) && !canEditTaskItem(editingTask)) {
+            toast.error("You do not have permission to update this task");
+            return;
+        }
         setSaving(true);
 
         try {
             if (editingTask) {
-                // Optimistic update for edit
-                const updatedFields = {
-                    title: taskTitle,
-                    description: taskDesc,
-                    priority: taskPriority,
-                    status: taskStatus,
-                    dueDate: taskDueDate || null,
-                    assignedTo: taskAssignee === "unassigned" ? null : taskAssignee || null,
-                };
+                const updatedFields: Record<string, unknown> = {};
+                const canEditThisTask = editingTask ? canEditTaskItem(editingTask) : true;
+                if (canEditThisTask) {
+                    updatedFields.title = taskTitle;
+                    updatedFields.description = taskDesc;
+                    updatedFields.priority = taskPriority;
+                    updatedFields.dueDate = taskDueDate || null;
+                }
+                if (editingTask && canUpdateTaskStatusItem(editingTask)) {
+                    updatedFields.status = taskStatus;
+                }
+                if (canAssignThisTask) {
+                    updatedFields.assignedTo = taskAssignee === "unassigned" ? null : taskAssignee || null;
+                }
+                if (Object.keys(updatedFields).length === 0) {
+                    toast.error("You do not have permission to edit tasks");
+                    return;
+                }
 
                 mutate(
                     (current: ProjectType | undefined) => {
@@ -302,7 +449,9 @@ export default function ProjectPage() {
                         priority: taskPriority,
                         status: taskStatus,
                         dueDate: taskDueDate || null,
-                        assignedTo: taskAssignee === "unassigned" ? null : taskAssignee || null,
+                        assignedTo: myRole === "member"
+                            ? session?.user?.id ?? null
+                            : (canAssignTask && taskAssignee !== "unassigned" ? taskAssignee : null),
                     }),
                 });
                 if (!res.ok) throw new Error();
@@ -352,7 +501,8 @@ export default function ProjectPage() {
         );
 
         try {
-            await fetch(`/api/tasks?id=${taskId}`, { method: "DELETE" });
+            const res = await fetch(`/api/tasks?id=${taskId}`, { method: "DELETE" });
+            if (!res.ok) throw new Error();
             toast.success("Task deleted");
             mutate(); // Revalidate
         } catch {
@@ -362,6 +512,10 @@ export default function ProjectPage() {
     };
 
     const handleToggleDone = async (task: TaskType) => {
+        if (!canUpdateTaskStatusItem(task)) {
+            toast.error("You do not have permission to update this task");
+            return;
+        }
         // Optimistic
         mutate(
             (current: ProjectType | undefined) => {
@@ -472,7 +626,7 @@ export default function ProjectPage() {
             const res = await fetch(`/api/projects/${params.slug}/members`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email: memberEmail }),
+                body: JSON.stringify({ email: memberEmail, role: newMemberRole }),
             });
             const data = await res.json();
             if (!res.ok) { toast.error(data.error); return; }
@@ -488,6 +642,7 @@ export default function ProjectPage() {
                 mutate();
             }
             setMemberEmail("");
+            setNewMemberRole("member");
         } catch {
             toast.error("Failed to add member");
         } finally {
@@ -518,11 +673,66 @@ export default function ProjectPage() {
         }
     };
 
+    const handleUpdateRole = async (userId: string, role: string) => {
+        try {
+            const res = await fetch(`/api/projects/${params.slug}/members`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ userId, role }),
+            });
+            const data = await res.json();
+            if (!res.ok) { toast.error(data.error || "Failed to update role"); return; }
+            toast.success(`Role changed to ${role}`);
+            mutate();
+        } catch {
+            toast.error("Failed to update role");
+        }
+    };
+
+    const handleUpdateSupervisors = async (userId: string, supervisorIds: string[]) => {
+        try {
+            const res = await fetch(`/api/projects/${params.slug}/members`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ userId, supervisorIds }),
+            });
+            const data = await res.json();
+            if (!res.ok) { toast.error(data.error || "Failed to update supervisors"); return; }
+            toast.success("Supervisors updated");
+            mutate();
+        } catch {
+            toast.error("Failed to update supervisors");
+        }
+    };
+
+    const handleUpdatePermissions = async (userId: string, permissions: string[]) => {
+        try {
+            const res = await fetch(`/api/projects/${params.slug}/members`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ userId, permissions }),
+            });
+            const data = await res.json();
+            if (!res.ok) { toast.error(data.error || "Failed to update permissions"); return; }
+            toast.success("Permissions updated");
+            mutate();
+        } catch {
+            toast.error("Failed to update permissions");
+        }
+    };
+
     // ---- Drag and Drop ----
     const onDragEnd = async (result: DropResult) => {
         if (!result.destination || !project) return;
+        if (!canUpdateStatus) return;
 
         const { source, destination } = result;
+        const srcSorted = sortedColumns.find(c => c.id === source.droppableId);
+        const draggedPreview = srcSorted?.tasks[source.index];
+        if (!canUpdateTaskStatusItem(draggedPreview)) {
+            toast.error("You can only move tasks you can update");
+            return;
+        }
 
         // Optimistic update
         mutate(
@@ -632,7 +842,6 @@ export default function ProjectPage() {
     }
 
     if (!project) return null;
-    const isOwner = project.ownerId === session?.user?.id;
 
     // ---- Render ----
     return (
@@ -687,9 +896,11 @@ export default function ProjectPage() {
                     <Button variant="ghost" size="icon" onClick={toggleFavorite} title={starred ? "Remove from favorites" : "Add to favorites"}>
                         <Star className={`h-4 w-4 ${starred ? "fill-yellow-400 text-yellow-400" : ""}`} />
                     </Button>
-                    <Button size="sm" onClick={() => openNewTask(project.columns[0]?.id || "")}>
-                        <Plus className="h-4 w-4 mr-1" /> <span className="hidden sm:inline">Add Task</span>
-                    </Button>
+                    {canCreateTask && (
+                        <Button size="sm" onClick={() => openNewTask(project.columns[0]?.id || "")}>
+                            <Plus className="h-4 w-4 mr-1" /> <span className="hidden sm:inline">Add Task</span>
+                        </Button>
+                    )}
                     <Button variant="outline" size="sm" onClick={() => setMemberDialogOpen(true)}>
                         <Users className="h-4 w-4 sm:mr-1" /> <span className="hidden sm:inline">Team ({project.members.length})</span>
                     </Button>
@@ -710,9 +921,11 @@ export default function ProjectPage() {
                                                 {column.tasks.length}
                                             </span>
                                         </div>
-                                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openNewTask(column.id)}>
-                                            <Plus className="h-3.5 w-3.5" />
-                                        </Button>
+                                        {canCreateTask && (
+                                            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openNewTask(column.id)}>
+                                                <Plus className="h-3.5 w-3.5" />
+                                            </Button>
+                                        )}
                                     </div>
 
                                     <Droppable droppableId={column.id}>
@@ -723,7 +936,7 @@ export default function ProjectPage() {
                                                 className={`flex-1 p-2 space-y-2 overflow-y-auto transition-colors ${snapshot.isDraggingOver ? "bg-primary/5" : ""}`}
                                             >
                                                 {column.tasks.map((task, index) => (
-                                                    <Draggable key={task.id} draggableId={task.id} index={index}>
+                                                    <Draggable key={task.id} draggableId={task.id} index={index} isDragDisabled={!canUpdateTaskStatusItem(task)}>
                                                         {(provided, snapshot) => (
                                                             <div
                                                                 ref={provided.innerRef}
@@ -813,16 +1026,20 @@ export default function ProjectPage() {
                                     <h3 className="font-semibold text-sm">{column.name}</h3>
                                     <span className="text-xs text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded">{column.tasks.length}</span>
                                 </div>
-                                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openNewTask(column.id)}>
-                                    <Plus className="h-3.5 w-3.5" />
-                                </Button>
+                                {canCreateTask && (
+                                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openNewTask(column.id)}>
+                                        <Plus className="h-3.5 w-3.5" />
+                                    </Button>
+                                )}
                             </div>
                             <div className="divide-y divide-border/30">
                                 {column.tasks.map((task) => (
                                     <div key={task.id} className={`flex items-center gap-3 p-3 cursor-pointer hover:bg-muted/30 transition-colors ${task.isPinned ? "bg-amber-500/5" : ""}`} onClick={() => openEditTask(task)}>
-                                        <button onClick={(e) => { e.stopPropagation(); togglePin(task); }} className="flex-shrink-0" title={task.isPinned ? "Unpin" : "Pin"}>
-                                            <Pin className={`h-3.5 w-3.5 ${task.isPinned ? "text-amber-500 rotate-45" : "text-muted-foreground/40"}`} />
-                                        </button>
+                                        {canEditTaskItem(task) && (
+                                            <button onClick={(e) => { e.stopPropagation(); togglePin(task); }} className="flex-shrink-0" title={task.isPinned ? "Unpin" : "Pin"}>
+                                                <Pin className={`h-3.5 w-3.5 ${task.isPinned ? "text-amber-500 rotate-45" : "text-muted-foreground/40"}`} />
+                                            </button>
+                                        )}
                                         <div className="flex-1 min-w-0">
                                             <p className={`text-sm font-medium truncate ${task.isDone ? "line-through text-muted-foreground" : ""}`}>{task.title}</p>
                                         </div>
@@ -863,9 +1080,11 @@ export default function ProjectPage() {
                             {allTasksSorted.map(task => (
                                 <tr key={task.id} className={`cursor-pointer hover:bg-muted/20 transition-colors ${task.isPinned ? "bg-amber-500/5" : ""}`} onClick={() => openEditTask(task)}>
                                     <td className="p-3">
-                                        <button onClick={(e) => { e.stopPropagation(); togglePin(task); }}>
-                                            <Pin className={`h-3.5 w-3.5 ${task.isPinned ? "text-amber-500 rotate-45" : "text-muted-foreground/30"}`} />
-                                        </button>
+                                        {canEditTaskItem(task) && (
+                                            <button onClick={(e) => { e.stopPropagation(); togglePin(task); }}>
+                                                <Pin className={`h-3.5 w-3.5 ${task.isPinned ? "text-amber-500 rotate-45" : "text-muted-foreground/30"}`} />
+                                            </button>
+                                        )}
                                     </td>
                                     <td className="p-3">
                                         <span className={`font-medium ${task.isDone ? "line-through text-muted-foreground" : ""}`}>{task.title}</span>
@@ -895,19 +1114,20 @@ export default function ProjectPage() {
                         {/* Title */}
                         <div className="space-y-2">
                             <Label>Title *</Label>
-                            <Input
-                                placeholder="Task title"
-                                value={taskTitle}
-                                onChange={(e) => setTaskTitle(e.target.value)}
-                                className="bg-background/50"
-                            />
+                                                            <Input
+                                    placeholder="Task title"
+                                    value={taskTitle}
+                                    onChange={(e) => setTaskTitle(e.target.value)}
+                                    disabled={editingTask ? !canEditTaskItem(editingTask) : false}
+                                    className="bg-background/50"
+                                />
                         </div>
 
                         {/* Status & Priority */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <Label>Status</Label>
-                                <Select value={taskStatus} onValueChange={setTaskStatus}>
+                                <Select value={taskStatus} onValueChange={setTaskStatus} disabled={editingTask ? !canUpdateTaskStatusItem(editingTask) : false}>
                                     <SelectTrigger className="bg-background/50">
                                         <SelectValue />
                                     </SelectTrigger>
@@ -920,7 +1140,7 @@ export default function ProjectPage() {
                             </div>
                             <div className="space-y-2">
                                 <Label>Priority</Label>
-                                <Select value={taskPriority} onValueChange={setTaskPriority}>
+                                <Select value={taskPriority} onValueChange={setTaskPriority} disabled={!canEditThisTask}>
                                     <SelectTrigger className="bg-background/50">
                                         <SelectValue />
                                     </SelectTrigger>
@@ -941,18 +1161,19 @@ export default function ProjectPage() {
                                     type="date"
                                     value={taskDueDate}
                                     onChange={(e) => setTaskDueDate(e.target.value)}
+                                    disabled={!canEditThisTask}
                                     className="bg-background/50"
                                 />
                             </div>
                             <div className="space-y-2">
                                 <Label>Assign To</Label>
-                                <Select value={taskAssignee} onValueChange={setTaskAssignee}>
+                                <Select value={taskAssignee} onValueChange={setTaskAssignee} disabled={!canAssignThisTask}>
                                     <SelectTrigger className="bg-background/50">
                                         <SelectValue placeholder="Unassigned" />
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="unassigned">Unassigned</SelectItem>
-                                        {project?.members.map((m) => (
+                                        {assignableMembers.map((m) => (
                                             <SelectItem key={m.user.id} value={m.user.id}>
                                                 {m.user.name} ({m.user.email})
                                             </SelectItem>
@@ -965,11 +1186,17 @@ export default function ProjectPage() {
                         {/* Description - Rich Text */}
                         <div className="space-y-2">
                             <Label>Description</Label>
-                            <RichTextEditor
-                                content={taskDesc}
-                                onChange={setTaskDesc}
-                                placeholder="Add details, notes, links..."
-                            />
+                            {canEditThisTask ? (
+                                <RichTextEditor
+                                    content={taskDesc}
+                                    onChange={setTaskDesc}
+                                    placeholder="Add details, notes, links..."
+                                />
+                            ) : taskDesc ? (
+                                <RichTextDisplay content={taskDesc} className="text-sm text-muted-foreground" />
+                            ) : (
+                                <p className="text-sm text-muted-foreground">No description</p>
+                            )}
                         </div>
 
                         {/* Checklist */}
@@ -1000,7 +1227,8 @@ export default function ProjectPage() {
                                         <button
                                             type="button"
                                             onClick={() => toggleChecklistItem(item)}
-                                            className="flex-shrink-0"
+                                            disabled={!canEditThisTask}
+                                            className="flex-shrink-0 disabled:opacity-60"
                                         >
                                             {item.checked ? (
                                                 <CheckSquare className="h-4 w-4 text-primary" />
@@ -1011,29 +1239,33 @@ export default function ProjectPage() {
                                         <span className={`flex-1 text-sm ${item.checked ? "line-through text-muted-foreground" : ""}`}>
                                             {item.text}
                                         </span>
-                                        <button
-                                            type="button"
-                                            onClick={() => deleteChecklistItem(item)}
-                                            className="opacity-0 group-hover:opacity-100 transition-opacity"
-                                        >
-                                            <X className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-                                        </button>
+                                        {canEditThisTask && (
+                                            <button
+                                                type="button"
+                                                onClick={() => deleteChecklistItem(item)}
+                                                className="opacity-0 group-hover:opacity-100 transition-opacity"
+                                            >
+                                                <X className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
+                                            </button>
+                                        )}
                                     </div>
                                 ))}
                             </div>
 
-                            <div className="flex gap-2">
-                                <Input
-                                    placeholder="Add checklist item..."
-                                    value={newChecklistText}
-                                    onChange={(e) => setNewChecklistText(e.target.value)}
-                                    onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addChecklistItem())}
-                                    className="bg-background/50 text-sm h-8"
-                                />
-                                <Button type="button" size="sm" variant="outline" onClick={addChecklistItem} className="h-8 px-3">
-                                    <Plus className="h-3.5 w-3.5" />
-                                </Button>
-                            </div>
+                            {canEditThisTask && (
+                                <div className="flex gap-2">
+                                    <Input
+                                        placeholder="Add checklist item..."
+                                        value={newChecklistText}
+                                        onChange={(e) => setNewChecklistText(e.target.value)}
+                                        onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addChecklistItem())}
+                                        className="bg-background/50 text-sm h-8"
+                                    />
+                                    <Button type="button" size="sm" variant="outline" onClick={addChecklistItem} className="h-8 px-3">
+                                        <Plus className="h-3.5 w-3.5" />
+                                    </Button>
+                                </div>
+                            )}
                         </div>
 
                         {/* EXTRAS: Labels, Attachments, Dependencies, Time, Pin */}
@@ -1041,21 +1273,23 @@ export default function ProjectPage() {
                             <>
                                 <Separator className="my-4" />
                                 <div className="space-y-6">
-                                    <div className="flex items-center gap-2">
-                                        <Button
-                                            variant={editingTask.isPinned ? "default" : "outline"}
-                                            size="sm"
-                                            className="h-8"
-                                            onClick={() => togglePin(editingTask)}
-                                        >
-                                            <Pin className={`h-3.5 w-3.5 mr-1 ${editingTask.isPinned ? "rotate-45" : ""}`} />
-                                            {editingTask.isPinned ? "Pinned" : "Pin to top"}
-                                        </Button>
-                                    </div>
-                                    <TaskLabels taskId={editingTask.id} projectId={project.id} initialLabels={editingTask.labels || []} />
-                                    <TimeTracker taskId={editingTask.id} />
-                                    <TaskDependencies taskId={editingTask.id} projectId={project.id} initialDependencies={editingTask.dependsOn || []} tasks={project.columns.flatMap(c => c.tasks)} />
-                                    <TaskAttachments taskId={editingTask.id} initialAttachments={editingTask.attachments || []} />
+                                    {canEditThisTask && (
+                                        <div className="flex items-center gap-2">
+                                            <Button
+                                                variant={editingTask.isPinned ? "default" : "outline"}
+                                                size="sm"
+                                                className="h-8"
+                                                onClick={() => togglePin(editingTask)}
+                                            >
+                                                <Pin className={`h-3.5 w-3.5 mr-1 ${editingTask.isPinned ? "rotate-45" : ""}`} />
+                                                {editingTask.isPinned ? "Pinned" : "Pin to top"}
+                                            </Button>
+                                        </div>
+                                    )}
+                                    {canEditThisTask && <TaskLabels taskId={editingTask.id} projectId={project.id} initialLabels={editingTask.labels || []} />}
+                                    <TimeTracker taskId={editingTask.id} canTrack={canManageTaskItem(editingTask)} />
+                                    {canEditThisTask && <TaskDependencies taskId={editingTask.id} projectId={project.id} initialDependencies={editingTask.dependsOn || []} tasks={project.columns.flatMap(c => c.tasks)} />}
+                                    {canEditThisTask && <TaskAttachments taskId={editingTask.id} initialAttachments={editingTask.attachments || []} />}
                                 </div>
                             </>
                         )}
@@ -1075,16 +1309,20 @@ export default function ProjectPage() {
                     <DialogFooter className="gap-2">
                         {editingTask && (
                             <div className="flex gap-2 mr-auto">
-                                <Button variant="outline" size="sm" onClick={() => { handleToggleDone(editingTask); setTaskDialogOpen(false); }}>
-                                    {editingTask.isDone ? "Reopen" : "Done"}
-                                </Button>
-                                <Button variant="destructive" size="sm" onClick={() => { handleDeleteTask(editingTask.id); setTaskDialogOpen(false); }}>
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
+                                {canUpdateTaskStatusItem(editingTask) && (
+                                    <Button variant="outline" size="sm" onClick={() => { handleToggleDone(editingTask); setTaskDialogOpen(false); }}>
+                                        {editingTask.isDone ? "Reopen" : "Done"}
+                                    </Button>
+                                )}
+                                {canDeleteTaskItem(editingTask) && (
+                                    <Button variant="destructive" size="sm" onClick={() => { handleDeleteTask(editingTask.id); setTaskDialogOpen(false); }}>
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                )}
                             </div>
                         )}
                         <Button variant="outline" onClick={() => setTaskDialogOpen(false)}>Cancel</Button>
-                        <Button onClick={handleSaveTask} disabled={saving || !taskTitle.trim()}>
+                        <Button onClick={handleSaveTask} disabled={saving || !taskTitle.trim() || (!!editingTask && !canUpdateTaskStatusItem(editingTask) && !canEditTaskItem(editingTask))}>
                             {saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
                             {editingTask ? "Update" : "Create"}
                         </Button>
@@ -1099,7 +1337,7 @@ export default function ProjectPage() {
                         <DialogTitle>Team Members</DialogTitle>
                         <DialogDescription>Manage your project team</DialogDescription>
                     </DialogHeader>
-                    {isOwner && (
+                    {canManageMembers && (
                         <div className="flex gap-2">
                             <Input
                                 placeholder="Enter email address"
@@ -1108,35 +1346,138 @@ export default function ProjectPage() {
                                 className="bg-background/50"
                                 onKeyDown={(e) => e.key === "Enter" && handleAddMember()}
                             />
+                            {isOwner && (
+                                <Select value={newMemberRole} onValueChange={setNewMemberRole}>
+                                    <SelectTrigger className="w-[105px] bg-background/50 text-xs">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="member">Member</SelectItem>
+                                        <SelectItem value="admin">Admin</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            )}
                             <Button onClick={handleAddMember} disabled={addingMember} size="sm">
                                 {addingMember ? <Loader2 className="h-4 w-4 animate-spin" /> : "Invite"}
                             </Button>
                         </div>
                     )}
-                    <div className="space-y-2 max-h-[300px] overflow-y-auto">
-                        {project?.members.map((member) => (
-                            <div key={member.id} className="flex items-center justify-between py-2 px-3 rounded-lg bg-background/30">
-                                <div className="flex items-center gap-3">
-                                    <Avatar className="h-8 w-8">
-                                        <AvatarFallback className="bg-primary/20 text-primary text-xs">
-                                            {member.user.name.split(" ").map(n => n[0]).join("")}
-                                        </AvatarFallback>
-                                    </Avatar>
-                                    <div>
-                                        <p className="text-sm font-medium">{member.user.name}</p>
-                                        <p className="text-xs text-muted-foreground">{member.user.email}</p>
+                    <div className="space-y-2 max-h-[340px] overflow-y-auto">
+                        {project?.members.map((member) => {
+                            const supervisors = (project.supervisions ?? []).filter(s => s.member.id === member.user.id);
+                            const supervisorIds = supervisors.map(s => s.admin.id);
+                            const toggleSupervisor = (adminId: string) => {
+                                const next = supervisorIds.includes(adminId)
+                                    ? supervisorIds.filter(id => id !== adminId)
+                                    : [...supervisorIds, adminId];
+                                handleUpdateSupervisors(member.user.id, next);
+                            };
+                            const canRemove = member.role !== "owner" && (isOwner || (canManageMembers && member.role === "member" && mySupervisedMemberIds.has(member.user.id)));
+                            const assignedToAdmin = (project.supervisions ?? [])
+                                .filter(s => s.admin.id === member.user.id)
+                                .map(s => s.member);
+                            return (
+                                <div key={member.id} className="py-2 px-3 rounded-lg bg-background/30 space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <Avatar className="h-8 w-8 flex-shrink-0">
+                                                <AvatarFallback className="bg-primary/20 text-primary text-xs">
+                                                    {member.user.name.split(" ").map(n => n[0]).join("")}
+                                                </AvatarFallback>
+                                            </Avatar>
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-medium truncate">{member.user.name}</p>
+                                                <p className="text-xs text-muted-foreground truncate">{member.user.email}</p>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2 flex-shrink-0">
+                                            {isOwner && member.role !== "owner" ? (
+                                                <Select value={member.role} onValueChange={(v) => handleUpdateRole(member.user.id, v)}>
+                                                    <SelectTrigger className="h-7 w-[92px] text-xs bg-background/50">
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="member">Member</SelectItem>
+                                                        <SelectItem value="admin">Admin</SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+                                            ) : (
+                                                <Badge variant="outline" className="text-xs capitalize">{member.role}</Badge>
+                                            )}
+                                            {canRemove && (
+                                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => handleRemoveMember(member.user.id)}>
+                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                </Button>
+                                            )}
+                                        </div>
                                     </div>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <Badge variant="outline" className="text-xs capitalize">{member.role}</Badge>
-                                    {isOwner && member.role !== "owner" && (
-                                        <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => handleRemoveMember(member.user.id)}>
-                                            <Trash2 className="h-3.5 w-3.5" />
-                                        </Button>
+                                    {member.role === "member" && (supervisors.length > 0 || canManageSupervisors) && (
+                                        <div className="flex items-center gap-1.5 flex-wrap pl-11">
+                                            <span className="text-[10px] text-muted-foreground uppercase tracking-wider">Supervisors:</span>
+                                            {canManageSupervisors ? (
+                                                adminCandidates.length > 0 ? adminCandidates.map((admin) => {
+                                                    const active = supervisorIds.includes(admin.user.id);
+                                                    return (
+                                                        <button
+                                                            key={admin.user.id}
+                                                            type="button"
+                                                            onClick={() => toggleSupervisor(admin.user.id)}
+                                                            className={`text-[10px] px-1.5 py-0.5 rounded-full border transition-colors ${active ? "bg-primary/20 border-primary/40 text-primary" : "border-border/50 text-muted-foreground hover:border-primary/30"}`}
+                                                        >
+                                                            {admin.user.name}
+                                                        </button>
+                                                    );
+                                                }) : (
+                                                    <span className="text-[10px] text-muted-foreground">No admins</span>
+                                                )
+                                            ) : (
+                                                supervisors.map(s => (
+                                                    <Badge key={s.id} variant="outline" className="text-[10px]">{s.admin.name}</Badge>
+                                                ))
+                                            )}
+                                        </div>
+                                    )}
+                                    {member.role === "admin" && (
+                                        <div className="pl-11 space-y-1.5">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className="text-[10px] text-muted-foreground uppercase tracking-wider">Assigned members:</span>
+                                                {assignedToAdmin.length > 0 ? assignedToAdmin.map(m => (
+                                                    <Badge key={m.id} variant="outline" className="text-[10px]">{m.name}</Badge>
+                                                )) : (
+                                                    <span className="text-[10px] text-muted-foreground">None</span>
+                                                )}
+                                            </div>
+                                            {isOwner && (
+                                                <div className="space-y-1">
+                                                    <span className="text-[10px] text-muted-foreground uppercase tracking-wider">Permissions:</span>
+                                                    <div className="flex items-center gap-1 flex-wrap">
+                                                        {ADMIN_PERMISSION_OPTIONS.map(opt => {
+                                                            const active = (member.permissions ?? []).includes(opt.value);
+                                                            return (
+                                                                <button
+                                                                    key={opt.value}
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        const current = member.permissions ?? [];
+                                                                        const next = active
+                                                                            ? current.filter(p => p !== opt.value)
+                                                                            : [...current, opt.value];
+                                                                        handleUpdatePermissions(member.user.id, next);
+                                                                    }}
+                                                                    className={`text-[10px] px-1.5 py-0.5 rounded-full border transition-colors ${active ? "bg-primary/20 border-primary/40 text-primary" : "border-border/50 text-muted-foreground hover:border-primary/30"}`}
+                                                                >
+                                                                    {opt.label}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
                                     )}
                                 </div>
-                            </div>
-                        ))}
+                            );
+                        })}
 
                         {pendingInvites.length > 0 && (
                             <>
@@ -1161,8 +1502,8 @@ export default function ProjectPage() {
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-2">
-                                            <Badge variant="outline" className="text-[10px] border-amber-500/30 text-amber-500">Invited</Badge>
-                                            {isOwner && (
+                                            <Badge variant="outline" className="text-[10px] border-amber-500/30 text-amber-500">Invited · {invite.role}</Badge>
+                                            {canManageMembers && (
                                                 <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => handleCancelInvite(invite.id)}>
                                                     <X className="h-3.5 w-3.5" />
                                                 </Button>

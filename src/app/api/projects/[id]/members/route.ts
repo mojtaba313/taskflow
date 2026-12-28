@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { sendNotification, sendTemplatedEmail } from "@/lib/notifications";
 import { platformInviteEmail } from "@/lib/email-templates";
 import crypto from "crypto";
+import { getProjectAccess, hasPermission, normalizeRole, filterGrantablePermissions, ADMIN_DEFAULT_PERMISSIONS } from "@/lib/permissions";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
     const session = await auth();
@@ -14,7 +15,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const project = await prisma.project.findFirst({ where: { slug: id } });
     if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
-    const [members, pendingInvites] = await Promise.all([
+    const access = await getProjectAccess(project.id, session.user.id);
+    if (!access) return NextResponse.json({ error: "Not a project member" }, { status: 403 });
+
+    const [members, pendingInvites, supervisions] = await Promise.all([
         prisma.projectMember.findMany({
             where: { projectId: project.id },
             include: {
@@ -27,9 +31,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
             select: { id: true, email: true, role: true, createdAt: true },
             orderBy: { createdAt: "asc" },
         }),
+        prisma.memberSupervision.findMany({
+            where: { projectId: project.id },
+            include: {
+                admin: { select: { id: true, name: true, email: true, avatar: true } },
+                member: { select: { id: true, name: true, email: true, avatar: true } },
+            },
+        }),
     ]);
 
-    return NextResponse.json({ members, pendingInvites });
+    return NextResponse.json({ members, pendingInvites, supervisions });
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -37,22 +48,30 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const { id } = await params;
-    const { email, role } = await req.json();
+    const { email, role, permissions } = await req.json();
 
     if (!email?.trim()) return NextResponse.json({ error: "Email is required" }, { status: 400 });
 
-    // Verify requester is owner/admin
-    const project = await prisma.project.findFirst({
-        where: { slug: id },
-        include: { members: { where: { userId: session.user.id } } },
-    });
-
+    const project = await prisma.project.findFirst({ where: { slug: id } });
     if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
-    const requesterRole = project.members[0]?.role;
-    if (requesterRole !== "owner" && requesterRole !== "admin") {
+    const access = await getProjectAccess(project.id, session.user.id);
+    if (!access) return NextResponse.json({ error: "Not a project member" }, { status: 403 });
+    if (!hasPermission(access, "manageMembers")) {
         return NextResponse.json({ error: "Not authorized to add members" }, { status: 403 });
     }
+
+    // Validate requested role: owner cannot be assigned, only owner can add admins
+    const targetRole = role || "member";
+    if (targetRole !== "member" && targetRole !== "admin") {
+        return NextResponse.json({ error: "Invalid role" }, { status: 400 });
+    }
+    if (targetRole === "admin" && access.role !== "owner") {
+        return NextResponse.json({ error: "Only the owner can add admins" }, { status: 403 });
+    }
+    const adminPermissions = permissions !== undefined
+        ? filterGrantablePermissions(permissions)
+        : ADMIN_DEFAULT_PERMISSIONS;
 
     // Find user by email
     const user = await prisma.user.findUnique({ where: { email: email.trim() } });
@@ -69,7 +88,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
             data: {
                 projectId: project.id,
                 userId: user.id,
-                role: role || "member",
+                role: targetRole,
+                ...(targetRole === "admin" && { permissions: adminPermissions }),
             },
             include: {
                 user: { select: { id: true, name: true, email: true, avatar: true } },
@@ -87,7 +107,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
                 slug: project.slug,
                 projectName: project.name,
                 invitedByName: session.user.name,
-                role: role || "member",
+                role: targetRole,
             },
         });
 
@@ -115,11 +135,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     await prisma.projectInvite.upsert({
         where: { projectId_email: { projectId: project.id, email: trimmedEmail } },
-        update: { token, expiresAt, accepted: false, role: role || "member" },
+        update: { token, expiresAt, accepted: false, role: targetRole },
         create: {
             projectId: project.id,
             email: trimmedEmail,
-            role: role || "member",
+            role: targetRole,
             token,
             expiresAt,
         },
@@ -133,7 +153,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         email: trimmedEmail,
         projectName: project.name,
         invitedByName: session.user.name || "A team member",
-        role: role || "member",
+        role: targetRole,
         signupUrl,
     });
 
@@ -150,6 +170,121 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }, { status: 200 });
 }
 
+export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+    const session = await auth();
+    if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const { id } = await params;
+    const { userId, role, permissions, supervisorIds } = await req.json();
+
+    if (!userId) return NextResponse.json({ error: "User ID required" }, { status: 400 });
+
+    const project = await prisma.project.findFirst({ where: { slug: id } });
+    if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+
+    const access = await getProjectAccess(project.id, session.user.id);
+    if (!access) return NextResponse.json({ error: "Not a project member" }, { status: 403 });
+
+    const target = await prisma.projectMember.findUnique({
+        where: { projectId_userId: { projectId: project.id, userId } },
+    });
+    if (!target) return NextResponse.json({ error: "Member not found" }, { status: 404 });
+
+    // ---- Change role (owner only) ----
+    if (role !== undefined) {
+        if (access.role !== "owner") {
+            return NextResponse.json({ error: "Only the owner can change roles" }, { status: 403 });
+        }
+        if (target.role === "owner" || userId === project.ownerId) {
+            return NextResponse.json({ error: "Cannot change the owner's role" }, { status: 400 });
+        }
+        if (role !== "admin" && role !== "member") {
+            return NextResponse.json({ error: "Invalid role" }, { status: 400 });
+        }
+
+        await prisma.projectMember.update({
+            where: { id: target.id },
+            data: {
+                role,
+                ...(role === "admin" && { permissions: ADMIN_DEFAULT_PERMISSIONS }),
+            },
+        });
+
+        if (role === "admin") {
+            // Admins are not supervised
+            await prisma.memberSupervision.deleteMany({
+                where: { projectId: project.id, memberId: userId },
+            });
+        } else {
+            // Demoted admin no longer supervises anyone
+            await prisma.memberSupervision.deleteMany({
+                where: { projectId: project.id, adminId: userId },
+            });
+        }
+    }
+
+    // ---- Change an admin's permissions (owner only) ----
+    if (permissions !== undefined) {
+        if (access.role !== "owner") {
+            return NextResponse.json({ error: "Only the owner can change permissions" }, { status: 403 });
+        }
+        if (!Array.isArray(permissions)) {
+            return NextResponse.json({ error: "permissions must be an array" }, { status: 400 });
+        }
+        const targetRole = normalizeRole(role ?? target.role);
+        if (targetRole !== "admin") {
+            return NextResponse.json({ error: "Only admins have permissions" }, { status: 400 });
+        }
+
+        await prisma.projectMember.update({
+            where: { id: target.id },
+            data: { permissions: filterGrantablePermissions(permissions) },
+        });
+    }
+
+    // ---- Assign a member to admins (owner only) ----
+    if (supervisorIds !== undefined) {
+        if (access.role !== "owner") {
+            return NextResponse.json({ error: "Only the owner can assign members to admins" }, { status: 403 });
+        }
+        if (!Array.isArray(supervisorIds)) {
+            return NextResponse.json({ error: "supervisorIds must be an array" }, { status: 400 });
+        }
+
+        const targetRole = normalizeRole(role ?? target.role);
+        if (targetRole !== "member") {
+            return NextResponse.json({ error: "Only members can be assigned to admins" }, { status: 400 });
+        }
+
+        const uniqueIds = Array.from(new Set(supervisorIds.filter((v: unknown): v is string => typeof v === "string" && v !== userId)));
+
+        // Admins assigned to a member must be project admins or the owner
+        const validMembers = await prisma.projectMember.findMany({
+            where: { projectId: project.id, userId: { in: uniqueIds }, role: { in: ["admin", "owner"] } },
+            select: { userId: true },
+        });
+        const validIds = new Set(validMembers.map(m => m.userId));
+        const allowedIds = uniqueIds.filter(v => validIds.has(v) || v === project.ownerId);
+
+        await prisma.$transaction([
+            prisma.memberSupervision.deleteMany({
+                where: { projectId: project.id, memberId: userId },
+            }),
+            ...(allowedIds.length > 0
+                ? [prisma.memberSupervision.createMany({
+                    data: allowedIds.map(adminId => ({
+                        projectId: project.id,
+                        adminId,
+                        memberId: userId,
+                    })),
+                })]
+                : []),
+        ]);
+    }
+
+    return NextResponse.json({ success: true });
+}
+
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -159,8 +294,14 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     const userId = searchParams.get("userId");
     const inviteId = searchParams.get("inviteId");
 
-    const project = await prisma.project.findFirst({ where: { slug: id, ownerId: session.user.id } });
-    if (!project) return NextResponse.json({ error: "Not authorized" }, { status: 403 });
+    const project = await prisma.project.findFirst({ where: { slug: id } });
+    if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+
+    const access = await getProjectAccess(project.id, session.user.id);
+    if (!access) return NextResponse.json({ error: "Not a project member" }, { status: 403 });
+    if (!hasPermission(access, "manageMembers")) {
+        return NextResponse.json({ error: "Not authorized" }, { status: 403 });
+    }
 
     // Cancel a pending invite
     if (inviteId) {
@@ -172,13 +313,32 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 
     if (!userId) return NextResponse.json({ error: "User ID or Invite ID required" }, { status: 400 });
 
-    if (userId === session.user.id) {
-        return NextResponse.json({ error: "Cannot remove yourself as owner" }, { status: 400 });
+    if (userId === project.ownerId || userId === session.user.id) {
+        return NextResponse.json({ error: "Cannot remove the project owner" }, { status: 400 });
     }
 
-    await prisma.projectMember.deleteMany({
-        where: { projectId: project.id, userId },
+    const target = await prisma.projectMember.findUnique({
+        where: { projectId_userId: { projectId: project.id, userId } },
     });
+    if (!target) return NextResponse.json({ error: "Member not found" }, { status: 404 });
+
+    if (access.role === "admin") {
+        if (target.role !== "member") {
+            return NextResponse.json({ error: "Admins can only remove members" }, { status: 403 });
+        }
+        if (!access.supervisedMemberIds.includes(userId)) {
+            return NextResponse.json({ error: "You can only remove members assigned to you" }, { status: 403 });
+        }
+    }
+
+    await prisma.$transaction([
+        prisma.memberSupervision.deleteMany({
+            where: { projectId: project.id, OR: [{ adminId: userId }, { memberId: userId }] },
+        }),
+        prisma.projectMember.deleteMany({
+            where: { projectId: project.id, userId },
+        }),
+    ]);
 
     return NextResponse.json({ success: true });
 }

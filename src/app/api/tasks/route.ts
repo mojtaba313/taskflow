@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sendNotification } from "@/lib/notifications";
+import { getProjectAccess, canAssignTo, canDeleteTask, canManageTask, canEditTaskDetails, canUpdateTaskStatusFor, hasPermission } from "@/lib/permissions";
 
 export async function POST(req: Request) {
     const session = await auth();
@@ -11,6 +12,33 @@ export async function POST(req: Request) {
 
     if (!title?.trim() || !columnId) {
         return NextResponse.json({ error: "Title and column are required" }, { status: 400 });
+    }
+
+    // Check project permission: only owner/admin can create tasks
+    const column = await prisma.column.findUnique({
+        where: { id: columnId },
+        select: { projectId: true, project: { select: { name: true, slug: true } } },
+    });
+    if (!column) return NextResponse.json({ error: "Column not found" }, { status: 404 });
+
+    const access = await getProjectAccess(column.projectId, session.user.id);
+    if (!access) return NextResponse.json({ error: "Not a project member" }, { status: 403 });
+    if (!hasPermission(access, "createTask")) {
+        return NextResponse.json({ error: "You do not have permission to create tasks" }, { status: 403 });
+    }
+    if (assignedTo) {
+        if (access.role === "member") {
+            if (assignedTo !== session.user.id) {
+                return NextResponse.json({ error: "Members can only assign tasks to themselves" }, { status: 403 });
+            }
+        } else {
+            if (!hasPermission(access, "assignTask")) {
+                return NextResponse.json({ error: "You do not have permission to assign tasks" }, { status: 403 });
+            }
+            if (!canAssignTo(access, assignedTo)) {
+                return NextResponse.json({ error: "You can only assign tasks to your members" }, { status: 403 });
+            }
+        }
     }
 
     // Get max position in column
@@ -38,24 +66,17 @@ export async function POST(req: Request) {
         },
     });
 
-    // Get project for activity log and notification data
-    const column = await prisma.column.findUnique({
-        where: { id: columnId },
-        select: { projectId: true, project: { select: { name: true, slug: true } } },
+    // Activity log
+    await prisma.activityLog.create({
+        data: {
+            projectId: column.projectId,
+            userId: session.user.id,
+            action: "created",
+            entityType: "task",
+            entityId: task.id,
+            details: JSON.stringify({ title: task.title }),
+        },
     });
-
-    if (column) {
-        await prisma.activityLog.create({
-            data: {
-                projectId: column.projectId,
-                userId: session.user.id,
-                action: "created",
-                entityType: "task",
-                entityId: task.id,
-                details: JSON.stringify({ title: task.title }),
-            },
-        });
-    }
 
     // Notify assigned user via unified system (email + webhook + push)
     if (assignedTo && assignedTo !== session.user.id) {
@@ -98,6 +119,64 @@ export async function PUT(req: Request) {
     });
 
     if (!existingTask) return NextResponse.json({ error: "Task not found" }, { status: 404 });
+
+    const access = await getProjectAccess(existingTask.column.projectId, session.user.id);
+    if (!access) return NextResponse.json({ error: "Not a project member" }, { status: 403 });
+
+    const coreEdit = [title, description, priority, dueDate, isPinned].some(v => v !== undefined);
+    const assignChange = assignedTo !== undefined;
+    const statusChange = [columnId, position, status, isDone].some(v => v !== undefined);
+
+    if (access.role === "member") {
+        // Members can only change tasks assigned to them
+        if (existingTask.assignedTo !== session.user.id) {
+            return NextResponse.json({ error: "You can only update tasks assigned to you" }, { status: 403 });
+        }
+        // Members cannot reassign tasks
+        if (assignChange) {
+            return NextResponse.json({ error: "Members cannot reassign tasks" }, { status: 403 });
+        }
+        // Full edit only on tasks they created and assigned to themselves
+        if (coreEdit && !(existingTask.createdBy === session.user.id && existingTask.assignedTo === session.user.id)) {
+            return NextResponse.json({ error: "Members can only edit tasks they created and assigned to themselves" }, { status: 403 });
+        }
+        // Members can only change task status / column position / done flag (already allowed above)
+    } else {
+        // Admin scope check
+        if (access.role === "admin" && !canManageTask(access, existingTask)) {
+            return NextResponse.json({ error: "You can only manage tasks of your members" }, { status: 403 });
+        }
+        if (coreEdit && !hasPermission(access, "editTask")) {
+            return NextResponse.json({ error: "You do not have permission to edit tasks" }, { status: 403 });
+        }
+        if (coreEdit && access.role === "admin" && !canEditTaskDetails(access, existingTask)) {
+            return NextResponse.json({ error: "You do not have permission to edit this task" }, { status: 403 });
+        }
+        if (assignChange) {
+            if (!hasPermission(access, "assignTask")) {
+                return NextResponse.json({ error: "You do not have permission to assign tasks" }, { status: 403 });
+            }
+            if (assignedTo && !canAssignTo(access, assignedTo)) {
+                return NextResponse.json({ error: "You can only assign tasks to your members" }, { status: 403 });
+            }
+            // Changing assignment is a type of edit, so it follows the same
+            // ownership rules as editing task details.
+            if (!canEditTaskDetails(access, existingTask)) {
+                return NextResponse.json({ error: "You do not have permission to edit this task" }, { status: 403 });
+            }
+        }
+    }
+    if (statusChange) {
+        if (access.role === "member" && existingTask.assignedTo !== session.user.id) {
+            return NextResponse.json({ error: "You can only update tasks assigned to you" }, { status: 403 });
+        }
+        if (access.role === "admin" && !canUpdateTaskStatusFor(access, existingTask)) {
+            return NextResponse.json({ error: "You do not have permission to update this task" }, { status: 403 });
+        }
+        if (!hasPermission(access, "updateTaskStatus") && !hasPermission(access, "editTask")) {
+            return NextResponse.json({ error: "You do not have permission to update task status" }, { status: 403 });
+        }
+    }
 
     const updateData: Record<string, unknown> = {};
     if (title !== undefined) updateData.title = title.trim();
@@ -175,6 +254,15 @@ export async function DELETE(req: Request) {
     });
 
     if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
+
+    const access = await getProjectAccess(task.column.projectId, session.user.id);
+    if (!access) return NextResponse.json({ error: "Not a project member" }, { status: 403 });
+    if (!hasPermission(access, "deleteTask") && access.role !== "member") {
+        return NextResponse.json({ error: "You do not have permission to delete tasks" }, { status: 403 });
+    }
+    if (!canDeleteTask(access, task)) {
+        return NextResponse.json({ error: "You can only delete tasks you created and assigned to yourself" }, { status: 403 });
+    }
 
     await prisma.task.delete({ where: { id } });
 
