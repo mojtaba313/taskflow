@@ -8,7 +8,7 @@ export async function POST(req: Request) {
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { title, description, columnId, priority, status, dueDate, assignedTo, categoryId, sprintId } = await req.json();
+    const { title, description, userStory, acceptanceCriteria, technicalNotes, columnId, priority, status, dueDate, assignedTo, categoryId, sprintId } = await req.json();
 
     if (!title?.trim() || !columnId) {
         return NextResponse.json({ error: "Title and column are required" }, { status: 400 });
@@ -58,6 +58,9 @@ export async function POST(req: Request) {
         data: {
             title: title.trim(),
             description: description || null,
+            userStory: userStory || null,
+            acceptanceCriteria: acceptanceCriteria || null,
+            technicalNotes: technicalNotes || null,
             columnId,
             position: (maxPos._max.position ?? -1) + 1,
             priority: priority || "medium",
@@ -120,7 +123,7 @@ export async function PUT(req: Request) {
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { id, title, description, columnId, position, priority, status, dueDate, assignedTo, isDone, isPinned, categoryId, sprintId } = await req.json();
+    const { id, title, description, userStory, acceptanceCriteria, technicalNotes, columnId, position, priority, status, dueDate, assignedTo, isDone, isPinned, categoryId, sprintId } = await req.json();
 
     if (!id) return NextResponse.json({ error: "Task ID required" }, { status: 400 });
 
@@ -134,7 +137,7 @@ export async function PUT(req: Request) {
     const access = await getProjectAccess(existingTask.column.projectId, session.user.id);
     if (!access) return NextResponse.json({ error: "Not a project member" }, { status: 403 });
 
-    const coreEdit = [title, description, priority, dueDate, isPinned, categoryId, sprintId].some(v => v !== undefined);
+    const coreEdit = [title, description, userStory, acceptanceCriteria, technicalNotes, priority, dueDate, isPinned, categoryId, sprintId].some(v => v !== undefined);
     const assignChange = assignedTo !== undefined;
     const statusChange = [columnId, position, status, isDone].some(v => v !== undefined);
 
@@ -192,6 +195,9 @@ export async function PUT(req: Request) {
     const updateData: Record<string, unknown> = {};
     if (title !== undefined) updateData.title = title.trim();
     if (description !== undefined) updateData.description = description || null;
+    if (userStory !== undefined) updateData.userStory = userStory || null;
+    if (acceptanceCriteria !== undefined) updateData.acceptanceCriteria = acceptanceCriteria || null;
+    if (technicalNotes !== undefined) updateData.technicalNotes = technicalNotes || null;
     if (columnId !== undefined) updateData.columnId = columnId;
     if (position !== undefined) updateData.position = position;
     if (priority !== undefined) updateData.priority = priority;

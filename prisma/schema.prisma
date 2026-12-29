@@ -130,9 +130,12 @@ model Column {
 
 model Task {
   id          String    @id @default(cuid())
-  title       String
-  description String?
-  categoryId  String?
+  title              String
+  description        String?
+  userStory          String?
+  acceptanceCriteria String?
+  technicalNotes     String?
+  categoryId         String?
   sprintId    String?
   columnId    String
   position    Int

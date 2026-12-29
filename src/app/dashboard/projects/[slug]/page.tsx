@@ -101,6 +101,9 @@ interface TaskType {
     id: string;
     title: string;
     description: string | null;
+    userStory: string | null;
+    acceptanceCriteria: string | null;
+    technicalNotes: string | null;
     columnId: string;
     position: number;
     priority: string;
@@ -319,6 +322,9 @@ export default function ProjectPage() {
     // Task form
     const [taskTitle, setTaskTitle] = useState("");
     const [taskDesc, setTaskDesc] = useState("");
+    const [taskUserStory, setTaskUserStory] = useState("");
+    const [taskAcceptanceCriteria, setTaskAcceptanceCriteria] = useState("");
+    const [taskTechnicalNotes, setTaskTechnicalNotes] = useState("");
     const [taskPriority, setTaskPriority] = useState("medium");
     const [taskStatus, setTaskStatus] = useState("todo");
     const [taskDueDate, setTaskDueDate] = useState("");
@@ -380,6 +386,9 @@ export default function ProjectPage() {
         setSelectedColumnId(columnId);
         setTaskTitle("");
         setTaskDesc("");
+        setTaskUserStory("");
+        setTaskAcceptanceCriteria("");
+        setTaskTechnicalNotes("");
         setTaskPriority("medium");
         setTaskStatus(defaultStatus);
         setTaskDueDate("");
@@ -396,6 +405,9 @@ export default function ProjectPage() {
         setSelectedColumnId(task.columnId);
         setTaskTitle(task.title);
         setTaskDesc(task.description || "");
+        setTaskUserStory(task.userStory || "");
+        setTaskAcceptanceCriteria(task.acceptanceCriteria || "");
+        setTaskTechnicalNotes(task.technicalNotes || "");
         setTaskPriority(task.priority);
         setTaskStatus(task.status);
         setTaskDueDate(task.dueDate ? task.dueDate.split("T")[0] : "");
@@ -481,6 +493,9 @@ export default function ProjectPage() {
                 if (canEditThisTask) {
                     updatedFields.title = taskTitle;
                     updatedFields.description = taskDesc;
+                    updatedFields.userStory = taskUserStory;
+                    updatedFields.acceptanceCriteria = taskAcceptanceCriteria;
+                    updatedFields.technicalNotes = taskTechnicalNotes;
                     updatedFields.priority = taskPriority;
                     updatedFields.dueDate = taskDueDate || null;
                     updatedFields.categoryId = taskCategory === "none" ? null : taskCategory;
@@ -532,6 +547,9 @@ export default function ProjectPage() {
                     body: JSON.stringify({
                         title: taskTitle,
                         description: taskDesc,
+                        userStory: taskUserStory,
+                        acceptanceCriteria: taskAcceptanceCriteria,
+                        technicalNotes: taskTechnicalNotes,
                         columnId: selectedColumnId,
                         priority: taskPriority,
                         status: taskStatus,
@@ -1396,6 +1414,48 @@ export default function ProjectPage() {
                             ) : (
                                 <p className="text-sm text-muted-foreground">No description</p>
                             )}
+                        </div>
+
+                        {/* User Story */}
+                        <div className="space-y-2">
+                            <Label>User Story</Label>
+                            <Textarea
+                                placeholder="As a [role], I want [action], so that [value]"
+                                value={taskUserStory}
+                                onChange={(e) => setTaskUserStory(e.target.value)}
+                                disabled={!canEditThisTask}
+                                className="bg-background/50"
+                                rows={2}
+                            />
+                            <p className="text-xs text-muted-foreground">Hint: describe who needs it and why.</p>
+                        </div>
+
+                        {/* Acceptance Criteria */}
+                        <div className="space-y-2">
+                            <Label>Acceptance Criteria</Label>
+                            <Textarea
+                                placeholder="List the conditions that must be met for this task to be done"
+                                value={taskAcceptanceCriteria}
+                                onChange={(e) => setTaskAcceptanceCriteria(e.target.value)}
+                                disabled={!canEditThisTask}
+                                className="bg-background/50"
+                                rows={3}
+                            />
+                            <p className="text-xs text-muted-foreground">Hint: one item per line. All must be checked before done.</p>
+                        </div>
+
+                        {/* Technical Notes */}
+                        <div className="space-y-2">
+                            <Label>Technical Notes</Label>
+                            <Textarea
+                                placeholder="Key technical details, libraries, constraints"
+                                value={taskTechnicalNotes}
+                                onChange={(e) => setTaskTechnicalNotes(e.target.value)}
+                                disabled={!canEditThisTask}
+                                className="bg-background/50"
+                                rows={2}
+                            />
+                            <p className="text-xs text-muted-foreground">Hint: optional. Add implementation notes.</p>
                         </div>
 
                         {/* Checklist */}
