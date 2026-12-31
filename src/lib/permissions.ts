@@ -104,6 +104,14 @@ export async function getProjectAccess(projectId: string, userId: string): Promi
     if (!member) return null;
 
     const role = normalizeRole(member.role);
+    if (role === "owner") {
+        return {
+            ...base,
+            role: "owner",
+            permissions: OWNER_PERMISSIONS,
+            supervisedMemberIds: [],
+        };
+    }
     if (role === "admin") {
         const granted = filterGrantablePermissions(member.permissions);
         const supervisions = await prisma.memberSupervision.findMany({

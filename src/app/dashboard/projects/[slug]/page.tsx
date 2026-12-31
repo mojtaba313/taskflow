@@ -21,7 +21,7 @@ import {
 import {
     Plus, Trash2, MessageSquare, Calendar, ArrowLeft, Pencil, Info,
     Users, Loader2, GripVertical, Star,
-    CheckSquare, Square, X, Pin, Columns3, List, Table2, Mail, Clock
+    CheckSquare, Square, X, Pin, Columns3, List, Table2, Mail, Clock, Filter
 } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -315,6 +315,7 @@ export default function ProjectPage() {
     const [selectedColumnId, setSelectedColumnId] = useState("");
     const [starred, setStarred] = useState(false);
     const [boardView, setBoardView] = useState<"kanban" | "list" | "table">("kanban");
+    const [categoryFilter, setCategoryFilter] = useState("all");
     const sprintFilter = searchParams.get("sprint");
     const isFiltered = sprintFilter !== null;
     const [descExpanded, setDescExpanded] = useState(false);
@@ -393,7 +394,7 @@ export default function ProjectPage() {
         setTaskStatus(defaultStatus);
         setTaskDueDate("");
         setTaskAssignee(myRole === "member" ? (session?.user?.id ?? "unassigned") : "unassigned");
-        setTaskCategory("none");
+        setTaskCategory(categoryFilter !== "all" && categoryFilter !== "none" && categories.some(c => c.id === categoryFilter) ? categoryFilter : "none");
         setTaskSprint(sprintFilter && sprintFilter !== "all" ? sprintFilter : "none");
         setChecklistItems([]);
         setNewChecklistText("");
@@ -940,14 +941,27 @@ export default function ProjectPage() {
         sortedColumns.flatMap(col => col.tasks.map(task => ({ ...task, columnName: col.name }))),
     [sortedColumns]);
 
-    // Filter tasks by selected sprint when in a filtered board view
+    // Category options come from the user's categories plus any categories already on tasks
+    const filterCategories = useMemo(() => {
+        const map = new Map<string, { id: string; name: string; color: string }>();
+        for (const c of categories) map.set(c.id, c);
+        for (const t of allTasksSorted) if (t.category) map.set(t.category.id, t.category);
+        return Array.from(map.values());
+    }, [categories, allTasksSorted]);
+
+    // Filter tasks by selected sprint and category in the filtered board views
     const displayColumns = useMemo(() => {
-        if (!isFiltered || sprintFilter === "all") return sortedColumns;
+        if (!isFiltered) return sortedColumns;
         return sortedColumns.map(col => ({
             ...col,
-            tasks: col.tasks.filter(t => t.sprintId === sprintFilter),
+            tasks: col.tasks.filter(t => {
+                if (sprintFilter !== "all" && t.sprintId !== sprintFilter) return false;
+                if (categoryFilter === "none") return !t.categoryId;
+                if (categoryFilter !== "all") return t.categoryId === categoryFilter;
+                return true;
+            }),
         }));
-    }, [sortedColumns, isFiltered, sprintFilter]);
+    }, [sortedColumns, isFiltered, sprintFilter, categoryFilter]);
 
     const displayTasks = useMemo(() =>
         displayColumns.flatMap(col => col.tasks.map(task => ({ ...task, columnName: col.name }))),
@@ -1049,6 +1063,37 @@ export default function ProjectPage() {
                     </Button>
                 </div>
             </div>
+
+            {/* Category Filter */}
+            {isFiltered && (
+                <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                        <Filter className="h-4 w-4" /> Category
+                    </div>
+                    <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                        <SelectTrigger className="h-8 w-[180px] bg-background/50">
+                            <SelectValue placeholder="All categories" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All categories</SelectItem>
+                            <SelectItem value="none">Uncategorized</SelectItem>
+                            {filterCategories.map(c => (
+                                <SelectItem key={c.id} value={c.id}>
+                                    <span className="flex items-center gap-2">
+                                        <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: c.color }} />
+                                        {c.name}
+                                    </span>
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    {categoryFilter !== "all" && (
+                        <Button variant="ghost" size="sm" className="h-8" onClick={() => setCategoryFilter("all")}>
+                            <X className="h-3.5 w-3.5 mr-1" /> Clear
+                        </Button>
+                    )}
+                </div>
+            )}
 
             {/* Kanban Board */}
             {isFiltered && boardView === "kanban" && (
@@ -1196,6 +1241,11 @@ export default function ProjectPage() {
                                                 <Badge key={l.label.id} variant="outline" className="text-[9px] px-1 py-0 hidden sm:inline-flex" style={{ borderColor: `${l.label.color}30`, color: l.label.color }}>{l.label.name}</Badge>
                                             ))}
                                             <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${priorityColors[task.priority]}`}>{task.priority}</Badge>
+                                            {task.category && (
+                                                <Badge variant="outline" className="text-[10px] px-1.5 py-0" style={{ borderColor: task.category.color + "40", color: task.category.color }}>
+                                                    {task.category.name}
+                                                </Badge>
+                                            )}
                                             {task.dueDate && <span className="text-[10px] text-muted-foreground hidden sm:inline">{new Date(task.dueDate).toLocaleDateString("fa-IR")}</span>}
                                             {task.assignee && (
                                                 <Avatar className="h-5 w-5"><AvatarFallback className="text-[8px]" style={{ backgroundColor: userColor(task.assignee) + "20", color: userColor(task.assignee) }}>{task.assignee.name.split(" ").map(n => n[0]).join("")}</AvatarFallback></Avatar>
@@ -1220,6 +1270,7 @@ export default function ProjectPage() {
                                 <th className="text-left p-3 font-medium text-muted-foreground hidden sm:table-cell">Column</th>
                                 <th className="text-left p-3 font-medium text-muted-foreground">Status</th>
                                 <th className="text-left p-3 font-medium text-muted-foreground">Priority</th>
+                                <th className="text-left p-3 font-medium text-muted-foreground hidden sm:table-cell">Category</th>
                                 <th className="text-left p-3 font-medium text-muted-foreground hidden sm:table-cell">Assignee</th>
                                 <th className="text-left p-3 font-medium text-muted-foreground hidden sm:table-cell">Due Date</th>
                             </tr>
@@ -1240,6 +1291,13 @@ export default function ProjectPage() {
                                     <td className="p-3 text-muted-foreground hidden sm:table-cell">{task.columnName}</td>
                                     <td className="p-3"><Badge variant="outline" className={`text-[10px] ${statusColors[task.status]}`}>{task.status.replace("_", " ")}</Badge></td>
                                     <td className="p-3"><Badge variant="outline" className={`text-[10px] ${priorityColors[task.priority]}`}>{task.priority}</Badge></td>
+                                    <td className="p-3 hidden sm:table-cell">
+                                        {task.category ? (
+                                            <Badge variant="outline" className="text-[10px] px-1.5 py-0" style={{ borderColor: task.category.color + "40", color: task.category.color }}>
+                                                {task.category.name}
+                                            </Badge>
+                                        ) : <span className="text-muted-foreground">—</span>}
+                                    </td>
                                     <td className="p-3 text-muted-foreground hidden sm:table-cell">{task.assignee?.name || "—"}</td>
                                     <td className="p-3 text-muted-foreground hidden sm:table-cell">{task.dueDate ? new Date(task.dueDate).toLocaleDateString("fa-IR") : "—"}</td>
                                 </tr>
@@ -1613,6 +1671,7 @@ export default function ProjectPage() {
                                     <SelectContent>
                                         <SelectItem value="member">Member</SelectItem>
                                         <SelectItem value="admin">Admin</SelectItem>
+                                        <SelectItem value="owner">Owner</SelectItem>
                                     </SelectContent>
                                 </Select>
                             )}
@@ -1650,14 +1709,15 @@ export default function ProjectPage() {
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-2 flex-shrink-0">
-                                            {isOwner && member.role !== "owner" ? (
+                                            {isOwner && member.user.id !== project.ownerId ? (
                                                 <Select value={member.role} onValueChange={(v) => handleUpdateRole(member.user.id, v)}>
-                                                    <SelectTrigger className="h-7 w-[92px] text-xs bg-background/50">
+                                                    <SelectTrigger className="h-7 w-[105px] text-xs bg-background/50">
                                                         <SelectValue />
                                                     </SelectTrigger>
                                                     <SelectContent>
                                                         <SelectItem value="member">Member</SelectItem>
                                                         <SelectItem value="admin">Admin</SelectItem>
+                                                        <SelectItem value="owner">Owner</SelectItem>
                                                     </SelectContent>
                                                 </Select>
                                             ) : (

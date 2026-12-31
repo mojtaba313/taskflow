@@ -61,13 +61,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         return NextResponse.json({ error: "Not authorized to add members" }, { status: 403 });
     }
 
-    // Validate requested role: owner cannot be assigned, only owner can add admins
+    // Validate requested role: only the owner can add admins or other owners
     const targetRole = role || "member";
-    if (targetRole !== "member" && targetRole !== "admin") {
+    if (targetRole !== "member" && targetRole !== "admin" && targetRole !== "owner") {
         return NextResponse.json({ error: "Invalid role" }, { status: 400 });
     }
-    if (targetRole === "admin" && access.role !== "owner") {
-        return NextResponse.json({ error: "Only the owner can add admins" }, { status: 403 });
+    if (targetRole !== "member" && access.role !== "owner") {
+        return NextResponse.json({ error: "Only the owner can add admins or owners" }, { status: 403 });
     }
     const adminPermissions = permissions !== undefined
         ? filterGrantablePermissions(permissions)
@@ -195,10 +195,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         if (access.role !== "owner") {
             return NextResponse.json({ error: "Only the owner can change roles" }, { status: 403 });
         }
-        if (target.role === "owner" || userId === project.ownerId) {
-            return NextResponse.json({ error: "Cannot change the owner's role" }, { status: 400 });
+        if (userId === project.ownerId) {
+            return NextResponse.json({ error: "Cannot change the project owner's role" }, { status: 400 });
         }
-        if (role !== "admin" && role !== "member") {
+        if (role !== "owner" && role !== "admin" && role !== "member") {
             return NextResponse.json({ error: "Invalid role" }, { status: 400 });
         }
 
@@ -206,7 +206,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             where: { id: target.id },
             data: {
                 role,
-                ...(role === "admin" && { permissions: ADMIN_DEFAULT_PERMISSIONS }),
+                permissions: role === "admin" ? ADMIN_DEFAULT_PERMISSIONS : [],
             },
         });
 
@@ -214,6 +214,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             // Admins are not supervised
             await prisma.memberSupervision.deleteMany({
                 where: { projectId: project.id, memberId: userId },
+            });
+        } else if (role === "owner") {
+            // Owners neither supervise nor are supervised
+            await prisma.memberSupervision.deleteMany({
+                where: { projectId: project.id, OR: [{ adminId: userId }, { memberId: userId }] },
             });
         } else {
             // Demoted admin no longer supervises anyone
@@ -321,6 +326,9 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
         where: { projectId_userId: { projectId: project.id, userId } },
     });
     if (!target) return NextResponse.json({ error: "Member not found" }, { status: 404 });
+    if (target.role === "owner") {
+        return NextResponse.json({ error: "Cannot remove a project owner" }, { status: 400 });
+    }
 
     if (access.role === "admin") {
         if (target.role !== "member") {

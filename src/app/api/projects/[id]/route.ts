@@ -95,11 +95,13 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 
     const { id } = await params;
 
-    const project = await prisma.project.findFirst({
-        where: { slug: id, ownerId: session.user.id },
-    });
-
+    const project = await prisma.project.findFirst({ where: { slug: id } });
     if (!project) return NextResponse.json({ error: "Not found or not authorized" }, { status: 404 });
+
+    const access = await getProjectAccess(project.id, session.user.id);
+    if (!hasPermission(access, "deleteProject")) {
+        return NextResponse.json({ error: "Not authorized to delete this project" }, { status: 403 });
+    }
 
     await prisma.project.delete({ where: { id: project.id } });
 
