@@ -831,7 +831,6 @@ export default function ProjectPage() {
 
     // ---- Drag and Drop ----
     const onDragEnd = async (result: DropResult) => {
-        if (isFiltered) return;
         if (!result.destination || !project) return;
         if (!canUpdateStatus) return;
 
@@ -1116,7 +1115,7 @@ export default function ProjectPage() {
                                         )}
                                     </div>
 
-                                    <Droppable droppableId={column.id} isDropDisabled={isFiltered}>
+                                    <Droppable droppableId={column.id}>
                                         {(provided, snapshot) => (
                                             <div
                                                 ref={provided.innerRef}
@@ -1124,7 +1123,7 @@ export default function ProjectPage() {
                                                 className={`flex-1 p-2 space-y-2 overflow-y-auto transition-colors ${snapshot.isDraggingOver ? "bg-primary/5" : ""}`}
                                             >
                                                 {column.tasks.map((task, index) => (
-                                                    <Draggable key={task.id} draggableId={task.id} index={index} isDragDisabled={isFiltered || !canUpdateTaskStatusItem(task)}>
+                                                    <Draggable key={task.id} draggableId={task.id} index={index} isDragDisabled={!canUpdateTaskStatusItem(task)}>
                                                         {(provided, snapshot) => (
                                                             <div
                                                                 ref={provided.innerRef}
